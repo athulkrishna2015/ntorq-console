@@ -321,6 +321,26 @@ class ConsoleApp:
         state.announce(f"SMS FROM {state.sms_from}", ttl=30.0, kind="sms")
         return {"smsFrom": state.sms_from}
 
+    def _cmd_music(self, params: dict) -> dict:
+        """Inject a cluster MUSIC button frame (0x6B) toward the phone.
+
+        Test-harness addition (local simrunner copy only, not upstream):
+        queues a raw frame the runner loop notifies verbatim. Command
+        byte per BluetoothUtil.getMusicCommandType: 0 play, 1 pause,
+        2 toggle, 3 next, 4 previous, 5 volume up, 6 volume down.
+        """
+        cmd = int(params.get("command", 5))
+        frame = bytearray(20)
+        frame[0] = 0x5A
+        frame[1] = 0x6B
+        frame[2] = cmd & 0xFF
+        frame[19] = 0xFF
+        queue = getattr(self.cluster, "injected_frames", None)
+        if queue is None:
+            queue = self.cluster.injected_frames = []
+        queue.append(bytes(frame))
+        return {"musicCommand": cmd, "queued": len(queue)}
+
     def _cmd_telltale(self, params: dict) -> dict:
         from ..cluster import Telltale
 

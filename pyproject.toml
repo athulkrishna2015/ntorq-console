@@ -24,6 +24,10 @@ dependencies = []
 [project.optional-dependencies]
 # Only for running the tests. Kept optional so the runtime install stays empty.
 dev = ["pytest>=8"]
+# For tools/simrunner.py: the dbus-fast GATT transport (fastserver.py) for
+# BlueZ builds that no longer accept RegisterService. Not needed by the
+# default dbus-python server in ntorq/gatt/server.py.
+ble = ["dbus-fast>=4"]
 
 [project.scripts]
 ntorq-console = "ntorq.cli:main"
