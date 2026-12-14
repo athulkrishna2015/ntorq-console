@@ -61,6 +61,63 @@ uv venv && uv pip install --python .venv/bin/python pytest
 
 ---
 
+## Ntorq 150 TFT mode
+
+```bash
+python3 -m ntorq.cli serve --model tft            # web display only
+python3 tools/simrunner.py --model tft            # with the dbus-fast GATT server
+```
+
+Then select **Ntorq 150 TFT** as the model in the app's scanner. The default
+model stays the Ntorq 125, whose frames are byte-identical to before.
+
+TFT mode clones the Ntorq 150's 5-inch TFT cluster (vendor `U_577_PREMIUM`).
+It is built from TVSRideCompanion's decode on `master`
+(`FrameCodec.kt`, `NtorqDriver.kt`, `TftFrames.kt`), which was checked against
+the rider's own TFT cluster on 2026-12-14, and `tests/test_tft.py` reuses that
+repository's known-answer byte vectors. What it models:
+
+- **On-air scramble.** Bytes 2..18 of every 20-byte frame are XORed with `0xEA`
+  in both directions; the start byte, data id and terminator are not. The
+  frame log shows frames plain, as the app's Log tab does.
+- **Inbound checksum.** Every frame the cluster sends carries a byte-18
+  checksum so that bytes 0..18 sum to `0xFF`. Phone frames carry none,
+  except the music and message-count frames.
+- **Telemetry.** `5A 10` in the TFT layout: RPM at 16..17, call switch at 12,
+  trip A average speed at 7 and top speed at 9, best 0-60 at 13 in tenths, no
+  trip F. `5A 16`: temperature at byte 8 (raw - 40), battery volts at 11. No
+  `5A 18` or `5A 19`, which this cluster does not send. Connects start with the
+  all-zero, checksummed `5A 12`.
+- **Phone frames, decoded and logged in words.** Navigation control `5A 4E`
+  (active only when byte 11 is `0xFF`), navigation end (an inactive `5A 4E` then
+  a blank `5B 4F`), music title `5B 62`, artist `5B 63` and state `5B 60`,
+  message counts `5B 9C`, caller ID `5B 43`, and rider name `5B 52`. The
+  console's *Ntorq 150 TFT screens* panel shows what they set.
+- **Cluster buttons.** `call-accept` and `call-reject` press the call switch in
+  byte 12 of `5A 10`. Each press sends a frame at once, holds the value, then
+  sends a release (0), so the app's edge detection fires exactly once. `music`
+  injects a `5A 6B` media key (checksummed in TFT mode). They are all on the
+  page, or available with
+  `curl -X POST localhost:8765/api/command -d '{"command":"call-accept"}'`.
+- `ntorq-console decode --model tft [--wire]` decodes TFT phone frames from
+  hex.
+
+Still unverified on hardware, so not settled by this simulator:
+
+- **The temperature offset.** Byte 8 rose with engine heat, but the dash shows
+  only C-H bars, so raw - 40 C is the vendor's encoding on another path and
+  the degree scale is unconfirmed.
+- **The call-accept value.** Reject (2) was captured on the TFT. Accept (1) is
+  the official app's value and has not been observed on this cluster.
+- **Media keys (`5A 6B`) and the `5B 42` identity frame** have not been seen
+  from a TFT cluster. They are sent here with the TFT checksum and scramble,
+  by analogy.
+
+Not modelled on purpose: the `0x29` frame, whose payload looks like a
+credential, and any calibration frame.
+
+---
+
 ## What it is for
 
 The hardware pass on 2026-10-13 corrected more assumptions than it confirmed,

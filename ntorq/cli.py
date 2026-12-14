@@ -19,9 +19,10 @@ import sys
 import time
 from pathlib import Path
 
-from . import display, protocol as P
+from . import display, protocol as P, tft as T
 from .cluster import ClusterState, FUEL_HALF_L
 from .sim import (
+    Model,
     SimulatedCluster,
     TICK_INTERVAL,
     iter_frames,
@@ -50,6 +51,13 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
         help="advertised Bluetooth name (default: TVSBT0000001)",
     )
     parser.add_argument(
+        "--model",
+        choices=[m.value for m in Model],
+        default=Model.NTORQ_125.value,
+        help="which cluster to clone: 125 (default, the Ntorq 125 LCD) or "
+        "tft (the Ntorq 150 TFT: scrambled, checksummed frames)",
+    )
+    parser.add_argument(
         "--no-startup-frames",
         action="store_true",
         help="do not emit the all-zero frames a real cluster sends at connect time",
@@ -64,7 +72,9 @@ def build_cluster(args: argparse.Namespace) -> SimulatedCluster:
         now=12 * 3600 + 22 * 60,  # the clock in the rider's photograph
     )
     return SimulatedCluster(
-        state=state, emit_startup_zero_frames=not args.no_startup_frames
+        state=state,
+        emit_startup_zero_frames=not args.no_startup_frames,
+        model=Model(getattr(args, "model", Model.NTORQ_125.value)),
     )
 
 
@@ -87,7 +97,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     server.start_background()
     print(f"console: {server.url}")
-    print(f"cluster: {cluster.state.name} at {cluster.state.address}")
+    print(f"cluster: {cluster.state.name} at {cluster.state.address}"
+          f" (model {cluster.model.value})")
     print(f"frames:  one per {TICK_INTERVAL * 1000:.0f} ms tick, 20 bytes each")
     print("press Ctrl-C to stop")
 
@@ -96,7 +107,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             for raw in cluster.poll():
                 cluster.record_out(raw)
                 if gatt is not None and cluster.connected:
-                    gatt.notify(raw)
+                    gatt.notify(cluster.to_wire(raw))
             time.sleep(TICK_INTERVAL)
     except KeyboardInterrupt:
         print("\nstopping")
@@ -170,7 +181,7 @@ def cmd_ble(args: argparse.Namespace) -> int:
             for raw in cluster.poll():
                 cluster.record_out(raw)
                 if cluster.connected:
-                    gatt.notify(raw)
+                    gatt.notify(cluster.to_wire(raw))
             if args.print:
                 print(f"[{cluster.clock:8.2f}] {P.hexdump(raw[-1])}"
                       if raw else "", end="", flush=True)
@@ -318,6 +329,7 @@ def cmd_decode(args: argparse.Namespace) -> int:
         )
         return 1
 
+    tft_mode = args.model == Model.NTORQ_150_TFT.value
     for line in frames:
         print(line)
         try:
@@ -328,12 +340,17 @@ def cmd_decode(args: argparse.Namespace) -> int:
             # still yield every other frame it contains.
             print(f"  cannot decode: {exc}")
             continue
-        frame = P.decode_phone_frame(raw)
+        if tft_mode:
+            if args.wire:
+                raw = T.unscramble(raw)
+            frame = T.decode_phone_frame(raw)
+        else:
+            frame = P.decode_phone_frame(raw)
         if frame is None:
             print("  too short to be a frame")
             continue
         print(f"  kind: {frame.kind}   data id: 0x{frame.data_id:02X}")
-        print(f"  what: {_describe(frame)}")
+        print(f"  what: {T.describe(frame) if tft_mode else _describe(frame)}")
         for note in frame.notes:
             print(f"  note: {note}")
     return 0
@@ -506,6 +523,19 @@ def main(argv: list[str] | None = None) -> int:
         "decode", help="decode phone frames from hex (the app's Log tab format)"
     )
     decode.add_argument("input", nargs="?", default="-", help="file, or - for stdin")
+    decode.add_argument(
+        "--model",
+        choices=[m.value for m in Model],
+        default=Model.NTORQ_125.value,
+        help="decode as this cluster would; tft adds the music, message-count "
+        "and nav-end frames",
+    )
+    decode.add_argument(
+        "--wire",
+        action="store_true",
+        help="tft only: the hex is as seen on the air (scrambled), not as the "
+        "app's Log tab shows it (plain)",
+    )
     decode.set_defaults(func=cmd_decode)
 
     args = parser.parse_args(argv)
