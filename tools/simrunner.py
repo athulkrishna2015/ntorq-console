@@ -8,7 +8,11 @@ Console on http://127.0.0.1:8765/ (same /api/command surface, including
 `music` for cluster MUSIC button frames and, in TFT mode, `call-accept` /
 `call-reject` for the cluster's call buttons).
 """
-import os, sys, argparse, asyncio, traceback
+import os
+import sys
+import argparse
+import asyncio
+import traceback
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ntorq.cli import build_cluster
