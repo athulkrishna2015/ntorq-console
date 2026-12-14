@@ -324,10 +324,11 @@ class ConsoleApp:
     def _cmd_music(self, params: dict) -> dict:
         """Inject a cluster MUSIC button frame (0x6B) toward the phone.
 
-        Test-harness addition (local simrunner copy only, not upstream):
-        queues a raw frame the runner loop notifies verbatim. Command
-        byte per BluetoothUtil.getMusicCommandType: 0 play, 1 pause,
-        2 toggle, 3 next, 4 previous, 5 volume up, 6 volume down.
+        Queued on the cluster and sent with the next frames, so every
+        transport delivers it (and in TFT mode it is checksummed and
+        scrambled like any other frame). Command byte per
+        BluetoothUtil.getMusicCommandType: 0 play, 1 pause, 2 toggle,
+        3 next, 4 previous, 5 volume up, 6 volume down.
         """
         cmd = int(params.get("command", 5))
         frame = bytearray(20)
@@ -335,11 +336,18 @@ class ConsoleApp:
         frame[1] = 0x6B
         frame[2] = cmd & 0xFF
         frame[19] = 0xFF
-        queue = getattr(self.cluster, "injected_frames", None)
-        if queue is None:
-            queue = self.cluster.injected_frames = []
-        queue.append(bytes(frame))
-        return {"musicCommand": cmd, "queued": len(queue)}
+        self.cluster.inject(bytes(frame))
+        return {"musicCommand": cmd, "queued": len(self.cluster.injected_frames)}
+
+    def _cmd_call_accept(self, params: dict) -> dict:
+        """TFT: press the cluster's call-accept button (5A 10 byte 12 = 1)."""
+        value = self.cluster.press_call_button("accept", float(params.get("hold", 1.0)))
+        return {"callSwitch": value}
+
+    def _cmd_call_reject(self, params: dict) -> dict:
+        """TFT: press the cluster's call-reject button (5A 10 byte 12 = 2)."""
+        value = self.cluster.press_call_button("reject", float(params.get("hold", 1.0)))
+        return {"callSwitch": value}
 
     def _cmd_telltale(self, params: dict) -> dict:
         from ..cluster import Telltale
@@ -381,6 +389,9 @@ class ConsoleApp:
         fresh.emit_frame_19 = state.emit_frame_19
         fresh.send_challenge = state.send_challenge
         state.__dict__.update(fresh.__dict__)
+        from ..tft import TftState
+
+        self.cluster.tft = TftState()
         self.cluster.connected = False
         return {"reset": True}
 

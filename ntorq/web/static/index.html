@@ -112,6 +112,32 @@
     </fieldset>
 
     <fieldset>
+      <legend>Cluster buttons</legend>
+      <p class="hint">
+        Frames the cluster sends when the rider presses a button.
+        <code>5A 6B</code> is a media key; the call buttons ride in byte 12 of
+        <code>5A 10</code> and exist only in TFT mode (<code>--model tft</code>).
+      </p>
+      <div class="buttons">
+        <button data-cmd="music" data-command="2">Play/pause</button>
+        <button data-cmd="music" data-command="3">Next</button>
+        <button data-cmd="music" data-command="4">Previous</button>
+        <button data-cmd="music" data-command="5">Vol +</button>
+        <button data-cmd="music" data-command="6">Vol &minus;</button>
+      </div>
+      <div class="buttons">
+        <button data-cmd="call-accept">Call accept</button>
+        <button data-cmd="call-reject">Call reject</button>
+      </div>
+    </fieldset>
+
+    <fieldset id="tft-panel" hidden>
+      <legend>Ntorq 150 TFT screens</legend>
+      <p class="hint">What the app has written to the TFT-only screens, decoded.</p>
+      <dl id="tft-state" class="tft-state"></dl>
+    </fieldset>
+
+    <fieldset>
       <legend>Modes and trips</legend>
       <div id="modes" class="buttons"></div>
       <div id="trips" class="buttons"></div>

@@ -78,6 +78,7 @@ function apply(snapshot) {
   paintSwitches(snapshot);
   paintModes(snapshot);
   paintScenarioButtons(snapshot);
+  paintTft(snapshot);
 }
 
 function setBadge(id, text, cls) {
@@ -134,6 +135,41 @@ function paintFrames(snapshot) {
     box.append(line);
   }
   box.scrollTop = box.scrollHeight;
+}
+
+function paintTft(snapshot) {
+  // Shown only in TFT mode; the 125 cluster has none of these screens.
+  const panel = el("tft-panel");
+  const tft = snapshot.tft;
+  panel.hidden = !tft;
+  if (!tft) return;
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const music = tft.music;
+  const social = tft.social;
+  const rows = [
+    ["Music", music
+      ? `${music.state}, ${mmss(music.elapsedS)} / ${mmss(music.durationS)}, volume ${music.volume}`
+      : "nothing sent"],
+    ["Title", tft.musicTitle || "-"],
+    ["Artist", tft.musicArtist || "-"],
+    ["Messages", social
+      ? `WhatsApp ${social.whatsappMessages} msg / ${social.whatsappChats} chats, ` +
+        `Facebook ${social.facebook}, Instagram ${social.instagram}`
+      : "nothing sent"],
+    ["Caller", tft.caller || "-"],
+    ["Rider name", tft.riderName || "-"],
+    ["Navigation", tft.navEnded ? "ended by the app" : "-"],
+    ["Call switch", String(tft.callSwitch)],
+  ];
+  const box = el("tft-state");
+  box.textContent = "";
+  for (const [k, v] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = k;
+    const dd = document.createElement("dd");
+    dd.textContent = v;
+    box.append(dt, dd);
+  }
 }
 
 function paintMessages(snapshot) {
@@ -379,6 +415,7 @@ function bind() {
       const params = {};
       if (button.dataset.name) params.name = button.dataset.name;
       if (button.dataset.missed) params.missed = true;
+      if (button.dataset.command) params.command = Number(button.dataset.command);
       command(button.dataset.cmd, params);
     });
   }
