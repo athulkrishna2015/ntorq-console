@@ -94,7 +94,10 @@ class TestSwitchesMatchTheServer:
         unreached = implemented - {name.replace("-", "_") for name in used}
         # `ignition` and `raw_fuel_clear` are reachable from scenarios and the
         # fuel slider respectively; nothing calls them by name from the page.
-        assert unreached <= {"ignition", "raw_fuel_clear"}, sorted(unreached)
+        # `music` injects TFT-profile frames (0x6B) into this 125-profile
+        # harness for app-side TFT testing; the 125 cluster has no music
+        # control, so it is deliberately not a page control here.
+        assert unreached <= {"ignition", "raw_fuel_clear", "music"}, sorted(unreached)
 
     def test_every_scenario_the_server_offers_is_labelled_on_the_page(self, app: ConsoleApp):
         """An unlabelled scenario button reads as `cold-start`, which is fine

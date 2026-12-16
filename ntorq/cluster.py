@@ -164,6 +164,8 @@ class NavFrame:
     text: str = ""
     text_seen_at: float = 0.0
     control_seen_at: float = 0.0
+    #: SET button toggled the text line to ETA + remaining (manual p.26).
+    show_remaining: bool = False
     #: Notes raised while decoding phone frames, newest last. Shown on the
     #: web display rather than swallowed.
     notes: list[str] = field(default_factory=list)
@@ -245,6 +247,8 @@ class ClusterState:
     phone_battery_bars: int = 0
     phone_signal_bars: int = 0
     phone_time: tuple[int, int, int] | None = None
+    phone_pm: bool = False
+    phone_time_at: float = 0.0
     nav: NavFrame = field(default_factory=NavFrame)
     #: The name the cluster puts in '<NAME> DISCONNECTED'. The manual uses
     #: JOHN; the simulator uses the paired phone's name when one is set.
@@ -332,8 +336,63 @@ class ClusterState:
     # ------------------------------------------------------------------
 
     def clock(self) -> _dt.datetime:
+        # Synced from the phone's keepalive clock (manual p.41: the clock
+        # auto-syncs on pairing); before any sync, the simulator's own
+        # elapsed time from a fixed epoch.
+        if self.phone_time is not None:
+            h, m, s = self.phone_time
+            h24 = h % 12 + (12 if self.phone_pm else 0)
+            base = _dt.datetime(2026, 1, 1, h24, m, s)
+            elapsed = max(0.0, self.now - self.phone_time_at)
+            return base + _dt.timedelta(seconds=elapsed)
         base = _dt.datetime(2026, 1, 1)
         return base + _dt.timedelta(seconds=self.now)
+
+    def press_mode_button(self) -> None:
+        """Short MODE press (manual p.27): street trips, sport, ride stats.
+
+        Ride-stats entry is static-only, as on the vehicle: above 2 km/h a
+        short press only ever toggles street/sport.
+        """
+        if self.mode == Mode.STREET:
+            if self.selected_trip == Trip.A:
+                self.selected_trip = Trip.B
+            elif self.speed_kmh <= 2:
+                self.mode = Mode.SPORT
+            else:
+                self.selected_trip = Trip.A
+        elif self.mode == Mode.SPORT:
+            self.mode = Mode.RIDE_STATS_LAST if self.speed_kmh <= 2 else Mode.STREET
+        elif self.mode == Mode.RIDE_STATS_LAST:
+            self.mode = Mode.RIDE_STATS_BEST
+        elif self.mode == Mode.RIDE_STATS_BEST:
+            self.mode = Mode.STREET
+
+    def press_set_button(self) -> None:
+        """SET (manual p.26): in navigation, toggles ETA/remaining onto
+        the text line; otherwise resets the current mode's stored values."""
+        if self.nav.active:
+            self.nav.show_remaining = not self.nav.show_remaining
+        elif self.mode == Mode.STREET:
+            if self.selected_trip == Trip.A:
+                self.trip_a_tenths = 0
+            elif self.selected_trip == Trip.B:
+                self.trip_b_tenths = 0
+            elif self.selected_trip == Trip.F:
+                self.trip_f_tenths = 0
+        elif self.mode == Mode.SPORT:
+            self.zero_to_sixty_seconds = 0.0
+            self.lap_distance_tenths = 0
+            self.lap_seconds = 0.0
+        elif self.mode in (Mode.RIDE_STATS_LAST, Mode.RIDE_STATS_BEST):
+            self.previous_lap_seconds = 0.0
+            self.previous_lap_distance_tenths = 0
+            self.previous_average_speed_kmh = 0.0
+            self.best_lap_seconds = 0.0
+            self.best_lap_distance_tenths = 0
+            self.best_average_speed_kmh = 0.0
+            self.best_top_speed_kmh = 0.0
+            self.best_shortest_time_seconds = 0.0
 
     def odometer_km(self) -> float:
         return self.odometer_tenths / 10.0
@@ -746,7 +805,7 @@ class ClusterState:
             self._set_message(f"SMS FROM {self.sms_from}", kind="sms", ttl=30.0)
         elif self.missed_calls:
             self._set_message(
-                f"{self.missed_calls} MISSED CALLS",
+                f"{self.missed_calls:02d} MISSED CALLS",
                 kind="call",
                 ttl=MISSED_CALL_MESSAGE_S,
             )
@@ -844,8 +903,11 @@ class ClusterState:
             mobile = frame.payload
             self.phone_signal_bars = mobile.signal_bars
             self.phone_battery_bars = mobile.battery_bars
+            self.missed_calls = mobile.missed_calls
             if mobile.time_hms:
                 self.phone_time = mobile.time_hms
+                self.phone_pm = mobile.pm
+                self.phone_time_at = self.now
             if mobile.find_my_scooter:
                 self.nav.notes.append(
                     "find-my-scooter flag set (byte 17, official layout)"

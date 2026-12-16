@@ -379,7 +379,7 @@ function bind() {
       const params = {};
       if (button.dataset.name) params.name = button.dataset.name;
       if (button.dataset.missed) params.missed = true;
-      if (button.dataset.music) params.command = Number(button.dataset.music);
+      if (button.dataset.long) params.long = true;
       command(button.dataset.cmd, params);
     });
   }

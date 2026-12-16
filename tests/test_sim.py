@@ -244,6 +244,42 @@ class TestPhoneFramesDriveTheDisplay:
         assert cluster.state.phone_signal_bars == 4
         assert cluster.state.phone_battery_bars == 2
 
+    def test_missed_call_count_from_keepalive_reaches_the_display(self):
+        """Manual p.40: the count rides keepalive byte 10 and the cluster
+        renders `02 MISSED CALLS` itself."""
+        cluster = _cluster()
+        cluster.connect()
+        cluster.on_phone_frame(
+            bytes.fromhex("5B4A42000002083928000200100C1A00000000FF")
+        )
+        assert cluster.state.missed_calls == 2
+        # One tick expires the CONNECTION SUCCESSFUL message (3 s TTL,
+        # queued at connect); the missed-call line then takes the text
+        # area. Advance several ticks to pass the expiry.
+        for _ in range(200):
+            cluster.tick()
+        assert cluster.state.message is not None
+        assert cluster.state.message.text == "02 MISSED CALLS"
+
+    def test_mode_button_cycles_trips_then_sport_then_stats(self):
+        """Manual p.27: short MODE presses walk street trips, sport, and
+        (static only) the ride-stats pages."""
+        cluster = _cluster()
+        state = cluster.state
+        assert state.mode.value == "street"
+        assert state.selected_trip.value == "a"
+        state.press_mode_button()
+        assert state.selected_trip.value == "b"
+        assert state.mode.value == "street"
+        state.press_mode_button()
+        assert state.mode.value == "sport"
+        state.press_mode_button()
+        assert state.mode.value == "ride-stats-last"
+        state.press_mode_button()
+        assert state.mode.value == "ride-stats-best"
+        state.press_mode_button()
+        assert state.mode.value == "street"
+
     def test_find_my_flag_is_reported_because_the_official_packet_has_none(self):
         """The flag lives at byte 17, which the official builder leaves zero."""
         cluster = _cluster()

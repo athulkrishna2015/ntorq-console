@@ -1051,8 +1051,15 @@ def _text_area(state: ClusterState, opt: RenderOptions) -> str:
         parts.append(
             segment_text(distance, 400, TEXT_BASELINES[0], 22, anchor="middle")
         )
+        # SET button in navigation (manual p.26): the text line swaps the
+        # instruction for ETA + remaining distance.
+        if nav.show_remaining:
+            remaining = _firmware_distance(nav.remaining_m)
+            line2 = f"{nav.eta_minutes}m {remaining}"[:12]
+        else:
+            line2 = nav.text
         parts.append(
-            segment_text(nav.text, 400, TEXT_BASELINES[1], 22, anchor="middle")
+            segment_text(line2, 400, TEXT_BASELINES[1], 22, anchor="middle")
         )
         return "".join(_overlay_note(parts, opt, 0))
 

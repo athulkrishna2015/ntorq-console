@@ -401,6 +401,8 @@ class MobileDataPacket:
     signal_bars: int = 0
     battery_bars: int = 0
     overspeed_kph: int = 0
+    missed_calls: int = 0
+    pm: bool = False
     incoming_call: bool = False
     call_muted: bool = False
     network_type: int = 0x04
@@ -640,6 +642,8 @@ def _decode_mobile_data(raw: bytes) -> PhoneFrame:
         signal_bars=signal_bars,
         battery_bars=battery_bars,
         overspeed_kph=get_u8(raw, 3),
+        missed_calls=get_u8(raw, 10),
+        pm=get_u8(raw, 9) == 1,
         incoming_call=get_u8(raw, 4) != 0,
         # Byte 5 is a constant 2 in the official builder, not a mute flag.
         call_muted=False,

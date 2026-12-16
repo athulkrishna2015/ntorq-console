@@ -199,6 +199,22 @@ class ConsoleApp:
 
     # --- mode ---------------------------------------------------------
 
+    def _cmd_mode_button(self, params: dict) -> dict:
+        """The physical MODE button: short press cycles modes (manual
+        p.27); long press toggles BT pair mode."""
+        state = self.cluster.state
+        if params.get("long"):
+            state.mode = Mode.STREET if state.mode == Mode.BT_PAIR else Mode.BT_PAIR
+        else:
+            state.press_mode_button()
+        return {"mode": state.mode.value}
+
+    def _cmd_set_button(self, params: dict) -> dict:
+        """The physical SET button: navigation ETA/remaining toggle, or
+        reset of the current mode's values (manual p.26)."""
+        self.cluster.state.press_set_button()
+        return {"showRemaining": self.cluster.state.nav.show_remaining}
+
     def _cmd_mode(self, params: dict) -> dict:
         raw = params.get("mode")
         try:
@@ -324,10 +340,13 @@ class ConsoleApp:
     def _cmd_music(self, params: dict) -> dict:
         """Inject a cluster MUSIC button frame (0x6B) toward the phone.
 
-        Test-harness addition (local simrunner copy only, not upstream):
-        queues a raw frame the runner loop notifies verbatim. Command
-        byte per BluetoothUtil.getMusicCommandType: 0 play, 1 pause,
-        2 toggle, 3 next, 4 previous, 5 volume up, 6 volume down.
+        TFT-profile harness injection only: the Ntorq 125 this simulator
+        clones has no music control (that is the 150 TFT, whose cluster
+        buttons the app under test must handle). Deliberately not wired
+        to a page control. Queues a raw frame the runner loop notifies
+        verbatim. Command byte per
+        BluetoothUtil.getMusicCommandType: 0 play, 1 pause, 2 toggle,
+        3 next, 4 previous, 5 volume up, 6 volume down.
         """
         cmd = int(params.get("command", 5))
         frame = bytearray(20)
