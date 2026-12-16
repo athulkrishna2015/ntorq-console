@@ -65,6 +65,8 @@ class PhoneDataId(IntEnum):
     NAVIGATION_TEXT_2 = 0x50  # nav text row 2
     TEXT_ROW_1 = 0x4C  # message / caller / song title
     TEXT_ROW_2 = 0x63  # message row 2
+    PLACE_TEXT = 0x5C  # last-parked place name text (official capture)
+    WEATHER_TEXT = 0x5D  # weather text (official capture)
     CHALLENGE_RESPONSE = 0xF1
 
 
@@ -486,6 +488,8 @@ def decode_phone_frame(raw: bytes) -> PhoneFrame | None:
             PhoneDataId.NAVIGATION_TEXT_2,
             PhoneDataId.TEXT_ROW_1,
             PhoneDataId.TEXT_ROW_2,
+            PhoneDataId.PLACE_TEXT,
+            PhoneDataId.WEATHER_TEXT,
             PhoneDataId.CALLER,
             0x53,  # SMS
         ):
@@ -505,6 +509,13 @@ def decode_phone_frame(raw: bytes) -> PhoneFrame | None:
 
     if start == StartId.A5 and data_id == 0x37:
         return PhoneFrame("calibration", raw, data_id, dict(raw))
+
+    if start == StartId.A5 and data_id == 0xF1:
+        # Phone->cluster F1 (the vendor sendVehicleControl packet id):
+        # captures carry a date at bytes 9..11 and a 0x01 at byte 14.
+        # Distinct from the 9A F1 handshake response handled above.
+        date = tuple(raw[9:12]) if len(raw) > 11 else None
+        return PhoneFrame("vehicle-control", raw, data_id, {"date": date})
 
     return PhoneFrame("unknown", raw, data_id, UnknownPhoneFrame(data_id, raw))
 
@@ -630,7 +641,8 @@ def _decode_mobile_data(raw: bytes) -> PhoneFrame:
         battery_bars=battery_bars,
         overspeed_kph=get_u8(raw, 3),
         incoming_call=get_u8(raw, 4) != 0,
-        call_muted=get_u8(raw, 5) != 0,
+        # Byte 5 is a constant 2 in the official builder, not a mute flag.
+        call_muted=False,
         network_type=get_u8(raw, 11),
         ack=get_u8(raw, 12) == 0x01,
         time_hms=time_hms,

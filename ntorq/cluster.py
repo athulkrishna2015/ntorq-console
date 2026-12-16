@@ -841,8 +841,7 @@ class ClusterState:
                 self.phone_time = mobile.time_hms
             if mobile.find_my_scooter:
                 self.nav.notes.append(
-                    "find-my-scooter flag set; only the enriched layout carries "
-                    "one, at byte 17 where the official packet writes zero"
+                    "find-my-scooter flag set (byte 17, official layout)"
                 )
 
         elif frame.kind == "handshake-response":
