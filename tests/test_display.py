@@ -23,7 +23,6 @@ from ntorq import display, pictograms
 from ntorq.cluster import (
     GAUGE_BARS,
     ClusterState,
-    Mode,
     SegIcon,
     Telltale,
     Trip,
@@ -230,16 +229,19 @@ class TestTextArea:
         lines, dropped = display._wrap_to_cells("")
         assert lines == [] and dropped == 0
 
-    def test_the_text_area_is_suppressed_while_navigating(self):
-        """Two zones drawing over the same pixels would be a simulator
-        artefact, not something the cluster does."""
+    def test_the_message_is_suppressed_while_navigating(self):
+        """Live-capture layout: while navigating, line 1 shows the
+        firmware distance and line 2 the instruction; a simultaneously
+        announced message does not draw over them."""
         state = ClusterState()
         state.announce("Example Road")
         state.nav.active = True
+        state.nav.text = "Turn left"
+        state.nav.distance_m = 500
         svg = render(state)
-        # The message is gone, and the navigation strip is up.
         assert "Example Road" not in svg
-        assert "ETA" in svg
+        assert "Turn left" in svg
+        assert "500 m" in svg
 
 
 class TestValuesReachTheFace:
@@ -326,20 +328,18 @@ class TestValuesReachTheFace:
         # blank, so `062` must not appear as three lit digits.
         assert "062" not in svg
 
-    def test_the_zero_to_sixty_element_is_blank_until_there_is_a_run(self):
-        """Manual 2c: the value disappears if the speed drops below 2 km/h.
-
-        Showing `0.0` before any run has been timed would be inventing a
-        measurement, so the value is empty rather than zero. Checked through
-        `_second_row` rather than by searching the markup: polygon coordinates
-        are full of decimals, so looking for "0.0" matches geometry.
+    def test_the_zero_to_sixty_element_shows_the_default_until_a_run(self):
+        """Reference frames: street mode shows `0-60` with the 15.0 s
+        default until a real run is timed (manual 2c). Checked through
+        `_second_row` rather than by searching the markup: polygon
+        coordinates are full of decimals, so looking for "0.0" matches
+        geometry.
         """
         from ntorq.display import _second_row
 
         state = ClusterState()
-        state.mode = Mode.SPORT
-        blank = _second_row(state, display.RenderOptions())
-        assert blank.count("<polygon") == 0, "an unlit 0-60 drew segments"
+        default = _second_row(state, display.RenderOptions())
+        assert default.count("<polygon") > 0, "the 15.0 default drew no segments"
 
         state.zero_to_sixty_seconds = 12.4
         assert _second_row(state, display.RenderOptions()).count("<polygon") > 0
@@ -374,27 +374,38 @@ class TestValuesReachTheFace:
         state.inject("reserve-fuel")
         assert "FUEL EMPTY" in self._text_on_face(state)
 
-    def test_side_stand_is_shown_solid_only_when_deployed(self):
-        """Manual 1m: the indicator turns on when the stand is deployed, and
-        blinks on a sensor fault. Drawn dashed and empty when it is up, which is
-        how the manual's illustration shows it."""
+    def test_side_stand_box_is_printed_and_lit_only_when_deployed(self):
+        """All-segments reference: a printed SIDE STAND ON box whose text
+        lights only when the stand is deployed; the box itself never
+        dashes."""
+        import re
+
+        def on_ink(svg: str) -> str | None:
+            m = re.search(r'fill="([^"]+)"[^>]*>ON<', svg)
+            return m.group(1) if m else None
+
         state = ClusterState()
         stowed = render(state)
         state.side_stand = True
         deployed = render(state)
-        assert deployed.count('stroke-dasharray="3 3"') < stowed.count(
-            'stroke-dasharray="3 3"'
-        )
+        assert "SIDE" in stowed and "SIDE" in deployed
+        assert on_ink(deployed) == display.INK
+        assert on_ink(stowed) == display.INK_DIM
 
-    def test_the_navigation_strip_is_marked_as_a_simulator_decision(self):
-        """Only in the overlay. The placement is a guess and the page should
-        say so where someone debugging the app will see it."""
+    def test_navigation_renders_in_the_text_rows(self):
+        """Live-capture layout: distance on line 1, instruction on line 2,
+        no invented strip; the debug overlay annotates the cell counts
+        in every branch."""
         state = ClusterState()
         state.nav.active = True
+        state.nav.text = "Turn left"
+        state.nav.distance_m = 500
         plain = render(state)
         overlay = render(state, show_debug_overlay=True)
-        assert 'stroke-dasharray="4 4"' in overlay
-        assert 'stroke-dasharray="4 4"' not in plain
+        assert "Turn left" in plain
+        assert "500 m" in plain
+        assert "line 1 = 10 cells; line 2 = 12 cells" in overlay
+        assert "line 1 = 10 cells; line 2 = 12 cells" not in plain
 
 
 class TestPictograms:

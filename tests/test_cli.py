@@ -15,7 +15,7 @@ import pytest
 from ntorq.cli import _extract_frames, _to_bytes, main
 
 #: The exact keepalive the app sent on 2026-10-13, every 2.0 s.
-CAPTURED_KEEPALIVE = "5B4A0402000000020000000400000000000000FF"
+CAPTURED_KEEPALIVE = "5B4A42000002083928000000100C1A00000000FF"
 
 #: A navigation control frame with distance 550 m written little-endian.
 CAPTURED_NAV = "5A4E26029B0126020007010100000000000000FF"

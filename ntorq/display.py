@@ -550,12 +550,14 @@ def gauge_bars(
     total: int = GAUGE_BARS,
     color: str = INK,
     blink_last: bool = False,
+    flip: bool = False,
 ) -> str:
     """The cluster's bar gauges: a leaning ladder of horizontal bars.
 
-    Both the fuel gauge and the temperature gauge are drawn as this, leaning
-    the same way, which is what the manual's illustration shows. [blink_last]
-    is the manual's low-fuel behaviour - at reserve the final bar blinks.
+    The two gauges lean toward each other at the top (all-segments
+    reference, 2026-12-16): the temperature gauge ascends to the right
+    ([flip]), the fuel gauge ascends to the left. [blink_last] is the
+    manual's low-fuel behaviour - at reserve the final bar blinks.
     """
     parts = []
     gap = height * 0.06
@@ -564,7 +566,7 @@ def gauge_bars(
     for i in range(total):
         t = i / max(1, total - 1)
         y0 = y + height - bar_h - i * (bar_h + gap)
-        x0 = x + lean * (1.0 - t)
+        x0 = x + lean * (t if flip else 1.0 - t)
         on = i < lit
         fill = color if on else INK_DIM
         if on and blink_last and i == lit - 1:
@@ -670,6 +672,11 @@ def _surround(state: ClusterState) -> str:
         f'height="{GLASS_H + 16:.0f}" rx="6" fill="{BEZEL_HI}"/>'
         f'<rect x="{GLASS_X:.0f}" y="{GLASS_Y:.0f}" width="{GLASS_W:.0f}" '
         f'height="{GLASS_H:.0f}" fill="url(#lcd)"/>'
+        # The bright strips above and below the glass (reference frames).
+        f'<rect x="{GLASS_X - 30:.0f}" y="{GLASS_Y - 14:.0f}" width="{GLASS_W + 60:.0f}" '
+        f'height="3" fill="#c9ced6"/>'
+        f'<rect x="{GLASS_X - 30:.0f}" y="{GLASS_Y + GLASS_H + 10:.0f}" '
+        f'width="{GLASS_W + 60:.0f}" height="3" fill="#c9ced6"/>'
     )
 
 
@@ -682,7 +689,10 @@ def _top_row(state: ClusterState, opt: RenderOptions) -> str:
 
     return "".join(
         [
-            label("TRIP", 14, 22, 12, italic=True),
+            # All-segments reference: "LAPTRIP" is one printed legend with
+            # the F/A/B boxes after it.
+            label("LAP", 14, 22, 12, italic=True),
+            label("TRIP", 42, 22, 12, italic=True),
             _trip_letter(state),
             seven_segment(trip, 14, 32, 30, all_segments=opt.all_segments),
             label("KM", 18 + trip_w, 58, 10),
@@ -696,6 +706,12 @@ def _top_row(state: ClusterState, opt: RenderOptions) -> str:
             # odometer zone.
             f'<path d="M 208,4 L 172,72" stroke="{INK}" stroke-width="1.6" fill="none"/>',
             label("ODO", 178, 68, 11, italic=True),
+            # Lap-timer legends (printed, always there in the reference):
+            # the digits themselves only light in sport/lap contexts.
+            icon_stopwatch(196, 14, 16, INK),
+            label("MIN", 224, 13, 9, italic=True),
+            label("SEC", 284, 13, 9, italic=True),
+            label("MILLI", 344, 13, 9, italic=True),
             seven_segment(odo, 216, 16, 34, all_segments=opt.all_segments),
             label("KM", 222 + odo_w, 44, 11),
             _clock_box(state, opt),
@@ -715,8 +731,8 @@ def _trip_letter(state: ClusterState) -> str:
         return ""
     letter = state.selected_trip.value.upper()
     return (
-        f'<rect x="56" y="8" width="18" height="16" fill="{INK}"/>'
-        + label(letter, 65, 20.5, 11, color=LCD_BG_TOP, anchor="middle", weight="700")
+        f'<rect x="74" y="8" width="18" height="16" fill="{INK}"/>'
+        + label(letter, 83, 20.5, 11, color=LCD_BG_TOP, anchor="middle", weight="700")
     )
 
 
@@ -730,7 +746,7 @@ def _trip_selector(state: ClusterState) -> str:
     """
     parts = []
     for index, letter in enumerate(("F", "A", "B")):
-        x = 92 + index * 15
+        x = 98 + index * 15
         selected = state.selected_trip.value.upper() == letter
         manual = letter != "F"
         parts.append(
@@ -763,58 +779,85 @@ def _trip_text(state: ClusterState) -> str:
 
 
 def _clock_box(state: ClusterState, opt: RenderOptions) -> str:
-    """Manual 1b: 12-hour, with AM/PM."""
+    """Manual 1b: 12-hour, with AM/PM. In ride-stats modes the same box
+    carries the lap average speed instead (manual 3.1c/3.2a)."""
+    box_x, box_w = 552.0, 186.0
+    box = (
+        f'<rect x="{box_x:.0f}" y="6" width="{box_w:.0f}" height="62" rx="8" '
+        f'fill="none" stroke="{INK}" stroke-width="1.8"/>'
+    )
+    # Printed legend inside the box (all-segments reference).
+    legend = label("AVG SPEED", box_x + 10, 18, 8, weight="700")
+
+    if state.mode in (Mode.RIDE_STATS_LAST, Mode.RIDE_STATS_BEST):
+        avg = (
+            state.previous_average_speed_kmh
+            if state.mode == Mode.RIDE_STATS_LAST
+            else state.best_average_speed_kmh
+        )
+        text = str(int(round(avg)))
+        digits_w = seven_segment_width(text, 26)
+        x = box_x + (box_w - digits_w - 34) / 2
+        return "".join(
+            [
+                box,
+                legend,
+                seven_segment(text, x, 24, 26, all_segments=opt.all_segments),
+                label("KM/H", x + digits_w + 8, 60, 9),
+            ]
+        )
+
     clock = state.clock()
     hours = clock.hour % 12 or 12
     text = f"{hours:02d}:{clock.minute:02d}"
     meridiem = "AM" if clock.hour < 12 else "PM"
-
-    box_x, box_w = 552.0, 186.0
     digits_w = seven_segment_width(text, 26)
     x = box_x + (box_w - digits_w - 34) / 2
 
     return "".join(
         [
-            f'<rect x="{box_x:.0f}" y="6" width="{box_w:.0f}" height="62" rx="8" '
-            f'fill="none" stroke="{INK}" stroke-width="1.8"/>',
-            seven_segment(text, x, 16, 26, all_segments=opt.all_segments),
-            icon_clock(x + digits_w + 8, 16, 18, INK),
-            label(meridiem, x + digits_w + 8, 52, 9),
+            box,
+            legend,
+            seven_segment(text, x, 24, 26, all_segments=opt.all_segments),
+            icon_clock(x + digits_w + 8, 24, 18, INK),
+            label(meridiem, x + digits_w + 8, 60, 9),
         ]
     )
 
 
-def icon_stand(x: float, y: float, size: float, color: str) -> str:
-    """Side-stand pictogram: a leaning bike leg-kick, as a simple glyph."""
-    return (
-        f'<g transform="translate({x:.1f},{y:.1f})">'
-        f'<path d="M {size * 0.18:.1f},{size * 0.78:.1f} '
-        f'L {size * 0.52:.1f},{size * 0.30:.1f} '
-        f'L {size * 0.80:.1f},{size * 0.34:.1f}" fill="none" '
-        f'stroke="{color}" stroke-width="{size * 0.13:.1f}" stroke-linecap="round"/>'
-        f'<path d="M {size * 0.30:.1f},{size * 0.64:.1f} '
-        f'L {size * 0.16:.1f},{size * 0.92:.1f}" fill="none" '
-        f'stroke="{color}" stroke-width="{size * 0.13:.1f}" stroke-linecap="round"/>'
-        f'<circle cx="{size * 0.52:.1f}" cy="{size * 0.28:.1f}" r="{size * 0.10:.1f}" '
-        f'fill="{color}"/>'
-        f"</g>"
-    )
-
-
 def _second_row(state: ClusterState, opt: RenderOptions) -> str:
-    """Bluetooth, side stand, and the 0-60 readout.
+    """Bluetooth column, side-stand box, and the 0-60 readout.
 
-    Live-frame reference (2026-12-16): in street mode the slot under the
-    clock shows `0-60` with the 15.0 s default, and no phone battery/signal
-    icons appear beside the Bluetooth glyph.
+    Reference (all-segments-on photograph, 2026-12-16): the left column
+    stacks Bluetooth, the low-battery glyph and the spanner, with the
+    dark temperature-warning box below them; the side-stand indicator is
+    a small printed `SIDE STAND ON` box beside Bluetooth, lit only when
+    deployed. In street mode the slot under the clock shows `0-60` with
+    the 15.0 s default.
     """
     connected = SegIcon.BLUETOOTH in state.segment_icons
     ink = INK if connected else INK_DIM
+    stand_ink = INK if state.side_stand_lit else INK_DIM
 
     parts = [
         icon_bluetooth(14, 82, 18, ink),
-        icon_stand(44, 80, 24, INK if state.side_stand_lit else INK_DIM),
+        # Printed box, always present (silkscreen); the text lights only
+        # when the stand is deployed.
+        f'<rect x="44" y="78" width="68" height="30" rx="3" fill="none" '
+        f'stroke="{INK_DIM}" stroke-width="1.4"/>',
+        label("SIDE", 50, 88, 7.5, color=stand_ink, weight="700"),
+        label("STAND", 50, 97, 7.5, color=stand_ink, weight="700"),
+        label("ON", 50, 106, 7.5, color=stand_ink, weight="700"),
     ]
+    if SegIcon.LOW_BATTERY in state.segment_icons:
+        parts.append(icon_battery(14, 106, 20, INK, 0.12))
+    if SegIcon.SERVICE in state.segment_icons:
+        parts.append(icon_spanner(42, 104, 20, INK))
+    # The helmet-reminder box (manual 1f, all-segments reference): a dark
+    # filled block with the helmet glyph cut out, left column below the
+    # spanner. Blinking/steady behaviour is the cluster's, not modelled.
+    if SegIcon.HELMET in state.segment_icons:
+        parts.append(icon_helmet(12, 136, 40, INK, bg=LCD_BG_TOP))
 
     # The 0-60 element, shown in street mode as on the real dash. Manual 2c:
     # with no valid run it shows the default 15 s rather than inventing a
@@ -925,15 +968,19 @@ def _bottom_row(state: ClusterState, opt: RenderOptions) -> str:
             icon_thermometer(8, 264, 20, INK),
             icon_oil(10, 290, 18, INK),
             gauge_bars(52, 258, 26, 94, state.temp_bars(),
-                       blink_last=state.temp_over_range()),
+                       blink_last=state.temp_over_range(), flip=True),
             label("H", 46, 256, 11, italic=True, anchor="end"),
             label("C", 46, 354, 11, italic=True, anchor="end"),
         ]
     )
-    if SegIcon.LOW_BATTERY in state.segment_icons:
-        parts.append(icon_battery(8, 318, 16, INK, 0.12))
-    if SegIcon.SERVICE in state.segment_icons:
-        parts.append(icon_spanner(32, 316, 18, INK))
+    # Phone cluster at the bottom-left corner of the text rows (reference
+    # frames): handset-with-waves, envelope, and the signal bars, stacked
+    # between the temperature gauge and the text.
+    if SegIcon.SIGNAL in state.segment_icons:
+        parts.append(icon_phone(88, 290, 18, INK))
+        parts.append(icon_signal(90, 336, 14, INK, min(4, state.phone_signal_bars)))
+    if SegIcon.ENVELOPE in state.segment_icons:
+        parts.append(icon_envelope(90, 314, 16, INK))
 
     # Manual 1c: fuel, six bars, F at the top and E at the bottom, with the
     # pump symbol beside it.
@@ -946,8 +993,6 @@ def _bottom_row(state: ClusterState, opt: RenderOptions) -> str:
             icon_fuel_pump(746, 260, 20, INK),
         ]
     )
-    if SegIcon.ENVELOPE in state.segment_icons:
-        parts.append(icon_envelope(748, 290, 17, INK))
     # The navigation pin sits at the bottom-right corner, below the fuel
     # gauge column — not mid-glass (reference frames, 2026-12-16).
     if SegIcon.NAV_PIN in state.segment_icons or state.nav.active:
@@ -961,6 +1006,26 @@ def _bottom_row(state: ClusterState, opt: RenderOptions) -> str:
 TEXT_X0 = 110.0
 TEXT_CELL = 36.0
 TEXT_BASELINES = (318.0, 342.0)
+
+
+def _overlay_note(
+    parts: list[str], opt: RenderOptions, dropped: int
+) -> list[str]:
+    """Debug-overlay annotation, present in every text-area branch.
+
+    Below the gauges, where nothing else sits, so the annotation cannot be
+    mistaken for a cluster element.
+    """
+    if not opt.show_debug_overlay:
+        return parts
+    note = "line 1 = 10 cells; line 2 = 12 cells"
+    if dropped:
+        note += f"; {dropped} character(s) have nowhere to go"
+    parts.append(
+        label(note, TEXT_X0, 264, 9,
+              color=RED if dropped else INK_DIM, weight="500")
+    )
+    return parts
 
 
 def _text_area(state: ClusterState, opt: RenderOptions) -> str:
@@ -989,16 +1054,42 @@ def _text_area(state: ClusterState, opt: RenderOptions) -> str:
         parts.append(
             segment_text(nav.text, 400, TEXT_BASELINES[1], 22, anchor="middle")
         )
-        return "".join(parts)
+        return "".join(_overlay_note(parts, opt, 0))
 
     message = state.message.text if state.message else ""
+    if not message and state.mode == Mode.BT_PAIR:
+        # Manual p.35: line 1 the device name, line 2 BT PAIR MODE.
+        name = state.name
+        if name.startswith("TVSBT"):
+            name = "TVSBT " + name[5:]
+        parts.append(
+            segment_text(name, 400, TEXT_BASELINES[0], 22, anchor="middle")
+        )
+        parts.append(
+            segment_text("BT PAIR MODE", 400, TEXT_BASELINES[1], 22, anchor="middle")
+        )
+        return "".join(_overlay_note(parts, opt, 0))
+    if not message and state.mode in (Mode.RIDE_STATS_LAST, Mode.RIDE_STATS_BEST):
+        parts.append(
+            segment_text("RIDE STATS", 400, TEXT_BASELINES[0], 22, anchor="middle")
+        )
+        parts.append(
+            segment_text(
+                "LAST LAP" if state.mode == Mode.RIDE_STATS_LAST else "BEST LAP",
+                400,
+                TEXT_BASELINES[1],
+                22,
+                anchor="middle",
+            )
+        )
+        return "".join(_overlay_note(parts, opt, 0))
     if not message:
         # Idle street mode: the mode label sits on line 2, centred, exactly
         # as the real glass shows STREET MODE with nothing routed.
         parts.append(
             segment_text(state.mode.label, 400, TEXT_BASELINES[1], 22, anchor="middle")
         )
-        return "".join(parts)
+        return "".join(_overlay_note(parts, opt, 0))
     lines, dropped = _wrap_to_cells(message)
 
     for row in range(TEXT_ROWS):
@@ -1040,17 +1131,7 @@ def _text_area(state: ClusterState, opt: RenderOptions) -> str:
             )
         )
 
-    if opt.show_debug_overlay:
-        # Below the gauges, where nothing else sits, so the annotation cannot be
-        # mistaken for a cluster element.
-        note = "line 1 = 10 cells; line 2 = 12 cells"
-        if dropped:
-            note += f"; {dropped} character(s) have nowhere to go"
-        parts.append(
-            label(note, TEXT_X0, 264, 9,
-                  color=RED if dropped else INK_DIM, weight="500")
-        )
-    return "".join(parts)
+    return "".join(_overlay_note(parts, opt, dropped))
 
 
 def _wrap_to_cells(text: str, *, start_line: int = 0) -> tuple[list[str], int]:
@@ -1146,7 +1227,7 @@ def _lamps(state: ClusterState) -> str:
         )
     )
     parts.append(
-        icon_engine(900, 286, 30, RED if Telltale.MIL in state.telltales else LAMP_OFF)
+        icon_engine(900, 286, 30, AMBER if Telltale.MIL in state.telltales else LAMP_OFF)
     )
     parts.append(
         f'<circle cx="914" cy="378" r="9" '

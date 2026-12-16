@@ -294,24 +294,26 @@ class TestDecodePhoneFrames:
         """`returnMobilePacket`, `returnValidMobilePacket` and
         `returnMobilePacketWithACK` all write zero at index 18 and none calls
         the checksum routine."""
-        raw = bytes.fromhex("5B4A0402000000020000000400000000000000FF")
+        raw = bytes.fromhex("5B4A42000002083928000000100C1A00000000FF")
         assert len(raw) == P.FRAME_SIZE
         assert raw[18] == 0x00
         frame = P.decode_phone_frame(raw)
         assert frame.kind == "mobile-data"
-        assert frame.payload.network_type == 0x04
+        assert frame.payload.network_type == 0x00
         assert not any("checksum" in n for n in frame.notes)
 
     def test_the_captured_keepalive_decodes(self):
-        """The exact bytes the app sent on 2026-10-13, every 2.0 s:
-        `5B 4A 04 02 00 00 00 02 00 00 00 04 00 00 00 00 00 00 00 FF`."""
-        raw = bytes.fromhex("5B4A0402000000020000000400000000000000FF")
+        """Official-layout keepalive (capture, 2026-12-16): byte 2 packs
+        signal/battery as decimal nibbles (0x42 = signal 4, battery 2),
+        byte 3 overspeed limit, bytes 6..8 the 12-hour clock, 12..14 the
+        date: `5B 4A 42 00 00 02 08 39 28 00 00 00 10 0C 1A 00 00 00 00 FF`."""
+        raw = bytes.fromhex("5B4A42000002083928000000100C1A00000000FF")
         assert len(raw) == P.FRAME_SIZE, P.hexdump(raw)
         frame = P.decode_phone_frame(raw)
         assert frame.kind == "mobile-data"
         assert frame.payload.signal_bars == 4
         assert frame.payload.battery_bars == 2
-        assert frame.payload.network_type == 0x04
+        assert frame.payload.network_type == 0x00
         assert frame.notes == []
 
     def test_nav_control_reports_both_byte_orders(self):

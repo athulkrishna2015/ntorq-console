@@ -819,6 +819,13 @@ class ClusterState:
 
         elif frame.kind == "text" and isinstance(frame.payload, P.TextRow):
             row = frame.payload
+            if row.data_id == 0x52:
+                # Rider-name greeting frame: remember the name for the
+                # "<NAME> DISCONNECTED" message (manual p.39). The
+                # greeting page itself is ignition firmware behaviour,
+                # not a message, so nothing is announced here.
+                self.phone_name = row.text.strip()
+                return frame
             is_nav = row.data_id in (
                 P.PhoneDataId.NAVIGATION_TEXT,
                 P.PhoneDataId.NAVIGATION_TEXT_2,

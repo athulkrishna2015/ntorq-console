@@ -67,3 +67,6 @@ ignore = [
 # run from a checkout without installing, which ruff reads as an unused import
 # pattern rather than as what it is.
 "tools/preview.py" = ["E402"]
+# dbus-fast service signatures are D-Bus type strings ("ay", "a{sv}"), not
+# Python type annotations; ruff reads them as undefined names.
+"ntorq/gatt/fastserver.py" = ["F722", "F821"]

@@ -239,7 +239,7 @@ class TestPhoneFramesDriveTheDisplay:
         cluster = _cluster()
         cluster.connect()
         cluster.on_phone_frame(
-            bytes.fromhex("5B4A0402000000020000000400000000000000FF")
+            bytes.fromhex("5B4A42000002083928000000100C1A00000000FF")
         )
         assert cluster.state.phone_signal_bars == 4
         assert cluster.state.phone_battery_bars == 2
@@ -248,7 +248,7 @@ class TestPhoneFramesDriveTheDisplay:
         """The flag lives at byte 17, which the official builder leaves zero."""
         cluster = _cluster()
         cluster.connect()
-        raw = bytearray(bytes.fromhex("5B4A0402000000020000000400000000000000FF"))
+        raw = bytearray(bytes.fromhex("5B4A42000002083928000000100C1A00000000FF"))
         raw[17] = 0x01
         frame = cluster.on_phone_frame(bytes(raw))
         assert frame.kind == "mobile-data"
@@ -283,7 +283,7 @@ class TestLog:
         for raw in cluster.poll():
             cluster.record_out(raw)
         cluster.on_phone_frame(
-            bytes.fromhex("5B4A0402000000020000000400000000000000FF")
+            bytes.fromhex("5B4A42000002083928000000100C1A00000000FF")
         )
         directions = {record.direction.value for record in cluster.log}
         assert directions == {"out", "in"}

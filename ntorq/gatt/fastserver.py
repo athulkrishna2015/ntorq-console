@@ -150,7 +150,6 @@ class _Application(ServiceInterface):
 
     @method()
     def GetManagedObjects(self) -> "a{oa{sa{sv}}}":
-        s = self._server
         return {
             SERVICE_PATH: {
                 SVC_IFACE: {

@@ -6,7 +6,11 @@ ntorq/gatt/server.py. Usage:
 Console on http://127.0.0.1:8765/ (same /api/command surface, plus
 `music` for injecting cluster MUSIC button frames toward the phone).
 """
-import os, sys, argparse, asyncio, traceback
+import argparse
+import asyncio
+import os
+import sys
+import traceback
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ntorq.cli import build_cluster
