@@ -784,54 +784,52 @@ def _clock_box(state: ClusterState, opt: RenderOptions) -> str:
     )
 
 
+def icon_stand(x: float, y: float, size: float, color: str) -> str:
+    """Side-stand pictogram: a leaning bike leg-kick, as a simple glyph."""
+    return (
+        f'<g transform="translate({x:.1f},{y:.1f})">'
+        f'<path d="M {size * 0.18:.1f},{size * 0.78:.1f} '
+        f'L {size * 0.52:.1f},{size * 0.30:.1f} '
+        f'L {size * 0.80:.1f},{size * 0.34:.1f}" fill="none" '
+        f'stroke="{color}" stroke-width="{size * 0.13:.1f}" stroke-linecap="round"/>'
+        f'<path d="M {size * 0.30:.1f},{size * 0.64:.1f} '
+        f'L {size * 0.16:.1f},{size * 0.92:.1f}" fill="none" '
+        f'stroke="{color}" stroke-width="{size * 0.13:.1f}" stroke-linecap="round"/>'
+        f'<circle cx="{size * 0.52:.1f}" cy="{size * 0.28:.1f}" r="{size * 0.10:.1f}" '
+        f'fill="{color}"/>'
+        f"</g>"
+    )
+
+
 def _second_row(state: ClusterState, opt: RenderOptions) -> str:
-    """Bluetooth, side stand, the phone's own icons, and the secondary readout."""
+    """Bluetooth, side stand, and the 0-60 readout.
+
+    Live-frame reference (2026-12-16): in street mode the slot under the
+    clock shows `0-60` with the 15.0 s default, and no phone battery/signal
+    icons appear beside the Bluetooth glyph.
+    """
     connected = SegIcon.BLUETOOTH in state.segment_icons
     ink = INK if connected else INK_DIM
 
     parts = [
         icon_bluetooth(14, 82, 18, ink),
-        # Manual 1m. Drawn dashed and empty when the stand is up, which is how
-        # the manual's illustration shows it.
-        f'<rect x="46" y="80" width="58" height="24" rx="4" fill="none" '
-        f'stroke="{INK if state.side_stand_lit else INK_DIM}" '
-        f'stroke-width="1.6"'
-        + ("" if state.side_stand_lit else ' stroke-dasharray="3 3"')
-        + "/>",
-        label("SIDE", 50, 89, 8, color=INK if state.side_stand_lit else INK_DIM),
-        label("STAND", 50, 99, 8, color=INK if state.side_stand_lit else INK_DIM),
+        icon_stand(44, 80, 24, INK if state.side_stand_lit else INK_DIM),
     ]
 
-    if SegIcon.PHONE_BATTERY in state.segment_icons:
-        parts.append(icon_battery(116, 86, 20, INK, state.phone_battery_bars / 5.0))
-    if SegIcon.SIGNAL in state.segment_icons:
-        parts.append(icon_signal(148, 82, 20, INK, state.phone_signal_bars))
-
-    # The right-hand secondary element: the 0-60 timer in sport mode, top
-    # speed otherwise. Both are documented display elements.
-    if state.mode == Mode.SPORT:
-        heading, unit = "0-60", "S"
-        # Manual 2c: the element disappears when the bike is not moving, and
-        # shows the default 15 s rather than a real time when a run exceeded
-        # that. Showing a real `0.0` because no run has been timed yet would
-        # be inventing a measurement.
-        value = (
-            f"{state.shortest_time_display():.1f}"
-            if state.shortest_time_display() > 0
-            else ""
-        )
-    else:
-        heading, unit = "TOP SPEED", "km/h"
-        value = str(int(round(state.top_speed_kmh)))
+    # The 0-60 element, shown in street mode as on the real dash. Manual 2c:
+    # with no valid run it shows the default 15 s rather than inventing a
+    # measurement.
+    heading, unit = "0-60", "S"
+    best = state.shortest_time_display()
+    value = f"{best:.1f}" if best > 0 else "15.0"
     value_w = seven_segment_width(value, 22)
     parts.append(label(heading, 786, 84, 11, italic=True, anchor="end"))
-    if value:
-        parts.append(
-            seven_segment(
-                value, 786 - value_w, 90, 22, all_segments=opt.all_segments
-            )
+    parts.append(
+        seven_segment(
+            value, 786 - value_w, 90, 22, all_segments=opt.all_segments
         )
-        parts.append(label(unit, 786 - value_w - 8, 108, 9, anchor="end"))
+    )
+    parts.append(label(unit, 786 - value_w - 8, 108, 9, anchor="end"))
     return "".join(parts)
 
 
@@ -856,64 +854,24 @@ def _speed(state: ClusterState, opt: RenderOptions) -> str:
 
 
 def _status_line(state: ClusterState, opt: RenderOptions) -> str:
-    """The line above the text rows.
+    """Unused as a separate strip since the live-capture layout fix.
 
-    When navigation is live this carries the maneuver the phone sent: the
-    arrow, the distance to the turn, the remaining time and the remaining
-    distance. **Where it sits is a simulator decision, not an observation** -
-    the cluster's navigation zone has never been seen carrying a live route.
-    The debug overlay says so on the face, where someone debugging the app
-    will actually see it, rather than only in a comment.
+    The real cluster renders navigation inside the two text rows (see
+    [_text_area]): firmware distance on line 1, app text on line 2. An
+    earlier simulator version drew an invented boxed strip here and
+    suppressed the text rows while navigating — the opposite of the
+    hardware (dash video, 2026-12-16).
     """
-    nav = state.nav
-    # The navigation strip takes the status-line slot. When it is up the
-    # alpha-numeric rows below keep their own space and show nothing, rather
-    # than two zones drawing over the same pixels - an overlap like that is a
-    # simulator artefact, and the cluster would not do it.
-    if not nav.active:
-        if state.mode == Mode.STREET:
-            return ""
-        return label(state.mode.label, 400, 288, 15, color=INK_DIM, anchor="middle")
-
-    # A filled band rather than an outline, so the strip reads as a distinct zone
-    # and the two text rows below it are not left half-visible.
-    box = (
-        f'<rect x="140" y="256" width="472" height="46" rx="6" '
-        f'fill="{LCD_BG_TOP}" stroke="{INK}" stroke-width="1.0" opacity="0.75"'
-        + (' stroke-dasharray="4 4"' if opt.show_debug_overlay else "")
-        + "/>"
-    )
-
-    # The distance-to-turn and the ETA each carry their own unit, so both are
-    # formatted as a string rather than as digits beside a separate label. The
-    # `5A 4E` layout says [2..3] is metres and [4..5] is minutes, and the
-    # reference implementation's alternating line shows `850m`, `12km`, `45m`,
-    # `1h 20m` - one string, not a number and a unit bolted on.
-    distance = _format_distance(nav.distance_m)
-    eta = _format_duration(nav.eta_minutes)
-    remaining = _format_distance(nav.remaining_m)
-
-    parts = [
-        box,
-        _pictogram(nav.pictogram, 152, 262, 34, INK),
-        seven_segment(distance, 200, 264, 26, all_segments=opt.all_segments),
-        label("ETA", 316, 286, 11, italic=True),
-        seven_segment(eta, 348, 264, 26, all_segments=opt.all_segments),
-        label(remaining, 602, 286, 13, anchor="end"),
-    ]
-    return "".join(parts)
+    return ""
 
 
-def _format_duration(minutes: int) -> str:
-    """Remaining time, as the reference implementation writes it.
-
-    `"1h 20m"`, `"45m"`. Under an hour it is just minutes. The space is a real
-    space because the cluster's text field is ASCII-only and the same sanitiser
-    the phone applies would fold anything else.
-    """
-    if minutes < 60:
-        return f"{max(0, minutes)}m"
-    return f"{minutes // 60}h {minutes % 60:02d}m"
+def _firmware_distance(metres: int) -> str:
+    """The distance-to-turn as the firmware prints it on line 1: `500 m`, `1.2 km`."""
+    if metres < 1000:
+        return f"{max(0, metres)} m"
+    km = metres / 1000.0
+    text = f"{km:.1f}".removesuffix(".0")
+    return f"{text} km"
 
 
 def _pictogram(pictogram_id: int, x: float, y: float, size: float, color: str) -> str:
@@ -956,38 +914,44 @@ def _bottom_row(state: ClusterState, opt: RenderOptions) -> str:
     """The temperature gauge, the navigation pin, and the fuel gauge."""
     parts: list[str] = []
 
+    # Gauges flank the text rows and span most of the glass height on the
+    # real cluster (dash video, 2026-12-16) — long leaning ladders, not the
+    # short stacks this used to draw.
+    #
     # Manual 1e: engine temperature, six bars, H at the top and C at the
     # bottom, with the thermometer and coolant symbols beside it.
     parts.extend(
         [
-            icon_thermometer(10, 310, 22, INK),
-            icon_oil(36, 314, 20, INK),
-            gauge_bars(64, 310, 24, 40, state.temp_bars(),
+            icon_thermometer(8, 264, 20, INK),
+            icon_oil(10, 290, 18, INK),
+            gauge_bars(52, 258, 26, 94, state.temp_bars(),
                        blink_last=state.temp_over_range()),
-            label("H", 58, 308, 11, italic=True, anchor="end"),
-            label("C", 58, 352, 11, italic=True, anchor="end"),
+            label("H", 46, 256, 11, italic=True, anchor="end"),
+            label("C", 46, 354, 11, italic=True, anchor="end"),
         ]
     )
     if SegIcon.LOW_BATTERY in state.segment_icons:
-        parts.append(icon_battery(10, 334, 16, INK, 0.12))
+        parts.append(icon_battery(8, 318, 16, INK, 0.12))
     if SegIcon.SERVICE in state.segment_icons:
-        parts.append(icon_spanner(34, 332, 18, INK))
+        parts.append(icon_spanner(32, 316, 18, INK))
 
     # Manual 1c: fuel, six bars, F at the top and E at the bottom, with the
     # pump symbol beside it.
     parts.extend(
         [
-            gauge_bars(700, 310, 24, 40, state.fuel_bars(),
+            gauge_bars(706, 258, 26, 94, state.fuel_bars(),
                        blink_last=state.fuel_at_reserve()),
-            label("F", 732, 308, 11, italic=True),
-            label("E", 732, 352, 11, italic=True),
-            icon_fuel_pump(742, 312, 22, INK),
+            label("F", 740, 256, 11, italic=True),
+            label("E", 740, 354, 11, italic=True),
+            icon_fuel_pump(746, 260, 20, INK),
         ]
     )
     if SegIcon.ENVELOPE in state.segment_icons:
-        parts.append(icon_envelope(742, 338, 18, INK))
+        parts.append(icon_envelope(748, 290, 17, INK))
+    # The navigation pin sits at the bottom-right corner, below the fuel
+    # gauge column — not mid-glass (reference frames, 2026-12-16).
     if SegIcon.NAV_PIN in state.segment_icons or state.nav.active:
-        parts.append(icon_nav_pin(584, 322, 20, INK))
+        parts.append(icon_nav_pin(752, 322, 20, INK))
 
     return "".join(parts)
 
@@ -1009,26 +973,32 @@ def _text_area(state: ClusterState, opt: RenderOptions) -> str:
     parts: list[str] = []
 
     if state.nav.active:
-        # The navigation strip has the lower band while a route is live.
-        #
-        # Whether the real cluster's HUD shares the alpha-numeric display or
-        # sits above it is not established by the manual, which lists the text
-        # area only as "vehicle information and Smart-connect related messages"
-        # and says nothing about a navigation zone. Drawing both at once would
-        # have two things claiming the same glass, which is a simulator artefact
-        # rather than a property of the vehicle - so one is suppressed, and the
-        # suppression is stated in the overlay rather than left to be guessed.
-        if opt.show_debug_overlay:
-            parts.append(
-                label(
-                    "navigation strip has this band; alpha-numeric display "
-                    "suppressed",
-                    TEXT_X0, 312, 9, color=INK_DIM, weight="500",
-                )
-            )
+        # Live-capture layout (dash video, 2026-12-16): line 1 (10 cells)
+        # is firmware-rendered — the distance-to-turn integer from the
+        # control frame, pictogram glyph just left of it — and line 2
+        # (12 cells) is the app's one free-text line carrying the
+        # instruction. Both rows are centred, as on the real glass.
+        nav = state.nav
+        distance = _firmware_distance(nav.distance_m)
+        char_w = 13.2  # ~22px mono advance, for pictogram placement only
+        pic_x = 400 - len(distance) * char_w / 2 - 30
+        parts.append(_pictogram(nav.pictogram, pic_x, TEXT_BASELINES[0] - 22, 22, INK))
+        parts.append(
+            segment_text(distance, 400, TEXT_BASELINES[0], 22, anchor="middle")
+        )
+        parts.append(
+            segment_text(nav.text, 400, TEXT_BASELINES[1], 22, anchor="middle")
+        )
         return "".join(parts)
 
     message = state.message.text if state.message else ""
+    if not message:
+        # Idle street mode: the mode label sits on line 2, centred, exactly
+        # as the real glass shows STREET MODE with nothing routed.
+        parts.append(
+            segment_text(state.mode.label, 400, TEXT_BASELINES[1], 22, anchor="middle")
+        )
+        return "".join(parts)
     lines, dropped = _wrap_to_cells(message)
 
     for row in range(TEXT_ROWS):

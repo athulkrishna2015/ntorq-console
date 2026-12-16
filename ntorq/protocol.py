@@ -398,6 +398,7 @@ class MobileDataPacket:
 
     signal_bars: int = 0
     battery_bars: int = 0
+    overspeed_kph: int = 0
     incoming_call: bool = False
     call_muted: bool = False
     network_type: int = 0x04
@@ -544,7 +545,17 @@ def _decode_nav_control(raw: bytes, data_id: int) -> PhoneFrame:
         notes.append(
             f"byte 19 is 0x{get_u8(raw, 19):02X}, not the 0xFF terminator"
         )
-    if any(get_u8(raw, i) for i in range(12, 19)):
+    # Byte 14 is 1 exactly when a real distance is carried (official-app
+    # capture, 2026-12-16: 342/342 frames with dist>0 set it, the blank
+    # control frame leaves it 0); the other padding bytes stay zero.
+    byte14 = get_u8(raw, 14)
+    expected14 = 1 if distance_be > 0 else 0
+    if byte14 != expected14:
+        notes.append(
+            f"byte 14 is {byte14}; official captures carry {expected14} "
+            f"while distance is {distance_be} m"
+        )
+    if any(get_u8(raw, i) for i in (12, 13, 15, 16, 17, 18)):
         notes.append("padding bytes 12..18 are not zero")
     if get_u8(raw, 10) not in (1, 2):
         notes.append(
@@ -585,18 +596,24 @@ def _decode_mobile_data(raw: bytes) -> PhoneFrame:
     time_hms = None
     temperature_c = None
 
-    if get_u8(raw, 6) and get_u8(raw, 8) and get_u8(raw, 9):
-        # Enriched layout: hour/minute/second at 6..8. The official builder
-        # leaves 6..10 zero, so a non-zero triple means the third-party
-        # Jupiter shape, which does carry a checksum at [18].
-        time_hms = (get_u8(raw, 6), get_u8(raw, 7), get_u8(raw, 8))
+    # Layout as the official app builds it (captured 2026-12-16, and the
+    # U399 sender transcription): byte 2 packs signal and battery as two
+    # decimal digits parsed as hex (signal=1, battery=5 -> 0x15), byte 3 is
+    # the overspeed-alert limit, byte 4 ambient/call state, byte 5 is 2,
+    # bytes 6..8 are the 12-hour clock, byte 9 AM/PM, byte 10 missed calls,
+    # byte 11 network type, bytes 12..14 day/month/year, byte 17 find-my.
+    packed = get_u8(raw, 2)
+    signal_bars, battery_bars = packed >> 4, packed & 0x0F
+    if signal_bars > 9 or battery_bars > 9:
+        notes.append(
+            f"byte 2 is 0x{packed:02X}; signal/battery nibbles should be "
+            "decimal digits (each <= 9)"
+        )
+    hour, minute, second = get_u8(raw, 6), get_u8(raw, 7), get_u8(raw, 8)
+    if 1 <= hour <= 12 and minute <= 59 and second <= 59:
+        time_hms = (hour, minute, second)
         if raw[4]:
             temperature_c = (raw[4] + 256 if raw[4] > 127 else raw[4]) - 40
-    if get_u8(raw, 2) > 5 or get_u8(raw, 3) > 5:
-        notes.append(
-            f"byte 2 is {get_u8(raw, 2)} and byte 3 is {get_u8(raw, 3)}; "
-            "the official layout allows 0..5 for each"
-        )
     if get_u8(raw, 18):
         notes.append(
             f"byte 18 is 0x{get_u8(raw, 18):02X} - the official mobile-data "
@@ -607,12 +624,11 @@ def _decode_mobile_data(raw: bytes) -> PhoneFrame:
             notes.append(
                 f"and it does not match: expected 0x{expected:02X}"
             )
-    if get_u8(raw, 17):
-        notes.append("byte 17 set - the enriched layout's find-my-scooter flag")
 
     payload = MobileDataPacket(
-        signal_bars=get_u8(raw, 2),
-        battery_bars=get_u8(raw, 3),
+        signal_bars=signal_bars,
+        battery_bars=battery_bars,
+        overspeed_kph=get_u8(raw, 3),
         incoming_call=get_u8(raw, 4) != 0,
         call_muted=get_u8(raw, 5) != 0,
         network_type=get_u8(raw, 11),

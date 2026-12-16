@@ -57,7 +57,11 @@ class _WriteChar(ServiceInterface):
 
     @dbus_property(access=PropertyAccess.READ)
     def Flags(self) -> "as":
-        return ["write-without-response"]
+        # Both flavours: some senders (the official TVS app) write WITH
+        # response and BlueZ rejects those writes on a
+        # write-without-response-only characteristic ("writeCharacteristic
+        # failed" every keepalive cycle, observed 2026-12-16).
+        return ["write", "write-without-response"]
 
     @method()
     def WriteValue(self, value: "ay", options: "a{sv}") -> None:
@@ -158,7 +162,7 @@ class _Application(ServiceInterface):
                 CHAR_IFACE: {
                     "UUID": Variant("s", WRITE_UUID),
                     "Service": Variant("o", SERVICE_PATH),
-                    "Flags": Variant("as", ["write-without-response"]),
+                    "Flags": Variant("as", ["write", "write-without-response"]),
                 }
             },
             READ_PATH: {
