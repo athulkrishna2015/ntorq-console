@@ -558,16 +558,15 @@ def _decode_nav_control(raw: bytes, data_id: int) -> PhoneFrame:
         notes.append(
             f"byte 19 is 0x{get_u8(raw, 19):02X}, not the 0xFF terminator"
         )
-    # Byte 14 is 1 exactly when a real distance is carried (official-app
-    # capture, 2026-12-16: 342/342 frames with dist>0 set it, the blank
-    # control frame leaves it 0); the other padding bytes stay zero.
-    byte14 = get_u8(raw, 14)
-    expected14 = 1 if distance_be > 0 else 0
-    if byte14 != expected14:
-        notes.append(
-            f"byte 14 is {byte14}; official captures carry {expected14} "
-            f"while distance is {distance_be} m"
-        )
+    # Byte 14: semantics still open. The 2026-12-16 capture carried 1 on
+    # every frame with dist>0 (500 m) and 0 on the blank frame, which read
+    # as a distance-present flag. The 2026-12-17 capture carries 5 on every
+    # frame with dist>0 (50 m) — same app, same protocol — so it is a
+    # quantity, not a flag (the next-to-next instruction distance is the
+    # leading candidate; values 1 and 5 fit km or 100 m units). The vendor
+    # 8.14.1 builder writes 0 here and the cluster renders distance and
+    # pictogram regardless (verified on hardware with 0, 1 and 5), so no
+    # expectation is enforced; the value is recorded on the frame only.
     if any(get_u8(raw, i) for i in (12, 13, 15, 16, 17, 18)):
         notes.append("padding bytes 12..18 are not zero")
     if get_u8(raw, 10) not in (1, 2):
