@@ -48,6 +48,12 @@ TEMP_IDLE_C = 25
 TEMP_NORMAL_C = 85
 TEMP_OVER_RANGE_C = 110
 
+#: Seconds without a nav control frame after which the cluster closes
+#: the nav display (the control frame is a liveness signal; the phone
+#: sends it every ~1.5 s while navigating). Simulator choice, not a
+#: manual value.
+NAV_CONTROL_TIMEOUT_S = 30.0
+
 #: Speed at which lap timers start and stop, and above which the non-riding
 #: modes hand control back to street mode. Manual 2a: "once the vehicle speed
 #: crosses 2 km/h ... and stops when the speed goes below 2 km/h".
@@ -588,6 +594,14 @@ class ClusterState:
         speed_before = self._speed_last_tick
         self.now += dt
 
+        if (
+            self.nav.active
+            and self.nav.control_seen_at > 0
+            and self.now - self.nav.control_seen_at > NAV_CONTROL_TIMEOUT_S
+        ):
+            self.nav.active = False
+            self.nav.text = ""
+
         if self.engine_running and self.ignition:
             distance_km = self.speed_kmh * dt / 3600.0
             self._add_distance(distance_km)
@@ -872,11 +886,28 @@ class ClusterState:
 
         if frame.kind == "nav-control":
             nav = frame.payload
-            self.nav.active = bool(nav.active)
-            self.nav.pictogram = nav.pictogram
-            self.nav.distance_m = nav.distance_m
-            self.nav.eta_minutes = nav.eta_minutes
-            self.nav.remaining_m = nav.remaining_m
+            if (
+                nav.distance_m == 0
+                and nav.eta_minutes == 0
+                and nav.remaining_m == 0
+                and nav.pictogram == 0
+            ):
+                # All-zero control is the official app's blank frame at
+                # navigation exits (capture 2026-12-17): clear the HUD,
+                # including the text row a control-only update would
+                # otherwise leave stale.
+                self.nav.active = False
+                self.nav.text = ""
+                self.nav.pictogram = 0
+                self.nav.distance_m = 0
+                self.nav.eta_minutes = 0
+                self.nav.remaining_m = 0
+            else:
+                self.nav.active = bool(nav.active)
+                self.nav.pictogram = nav.pictogram
+                self.nav.distance_m = nav.distance_m
+                self.nav.eta_minutes = nav.eta_minutes
+                self.nav.remaining_m = nav.remaining_m
             self.nav.rows = nav.rows
             self.nav.control_seen_at = self.now
 

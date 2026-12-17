@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from ntorq import display, pictograms
+from ntorq import display, pictograms, protocol as P
 from ntorq.cluster import (
     GAUGE_BARS,
     ClusterState,
@@ -497,3 +497,46 @@ class TestLayout:
     def test_the_gauge_bar_count_matches_the_manual(self):
         """Six bars each, for fuel and for temperature."""
         assert GAUGE_BARS == 6
+
+
+class TestNavBlankAndExpiry:
+    """Official blank control frames and control-liveness expiry."""
+
+    @staticmethod
+    def _active_frame():
+        raw = bytes(
+            [0x5A, 0x4E, 0x01, 0xF4, 0x00, 0x09, 0x00, 0x07, 0xD0, 0x03, 0x01, 0x01]
+            + [0] * 7
+            + [0xFF]
+        )
+        return P.decode_phone_frame(raw)
+
+    @staticmethod
+    def _blank_frame():
+        raw = bytes([0x5A, 0x4E] + [0] * 8 + [0, 1, 1] + [0] * 7 + [0xFF])
+        return P.decode_phone_frame(raw)
+
+    def test_blank_control_clears_nav_hud(self):
+        state = ClusterState()
+        state.tick(1.0)
+        state.apply_phone_frame(self._active_frame())
+        text = b"IN 500M RGT"
+        state.apply_phone_frame(
+            P.decode_phone_frame(bytes([0x5B, 0x4F]) + text.ljust(17, b"\x00") + bytes([0xFF]))
+        )
+        assert state.nav.active
+        assert state.nav.text.startswith("IN 500M")
+        state.apply_phone_frame(self._blank_frame())
+        assert not state.nav.active
+        assert state.nav.text == ""
+        assert state.nav.distance_m == 0
+
+    def test_nav_hud_expires_without_control_frames(self):
+        state = ClusterState()
+        state.tick(1.0)
+        state.apply_phone_frame(self._active_frame())
+        assert state.nav.active
+        state.tick(29.0)
+        assert state.nav.active
+        state.tick(2.0)
+        assert not state.nav.active
