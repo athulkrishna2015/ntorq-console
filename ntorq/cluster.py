@@ -542,8 +542,12 @@ class ClusterState:
             engine_load=int(round(self.throttle_percent * 0.6)),
             accumulated_fuel_injection_time=0,
             barometric_pressure=0,
-            intake_air_temperature=int(self.engine_temp_c - 20),
-            engine_temperature_c=int(round(self.engine_temp_c)),
+            # Wire encoding is raw = degrees C + 40 (TI sensor encoding;
+            # the phone's SM4 layout applies a -40 bias, as the vendor
+            # parser does). engine_temp_c here is physical degrees, so
+            # the +40 belongs at this encode site, once.
+            intake_air_temperature=int(self.engine_temp_c - 20) + 40,
+            engine_temperature_c=int(round(self.engine_temp_c)) + 40,
             fuel_injection_time=0,
             battery_voltage=int(round(self.battery_voltage * 10)),
             engine_running_time=int(self.engine_seconds) & 0xFFFF,

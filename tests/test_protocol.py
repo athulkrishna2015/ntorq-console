@@ -161,8 +161,10 @@ class TestByteOrder:
 
         # `5A 18` is a different layout: ENGINE_TEMPERATURE at index 8 and
         # BATTERY_VOLTAGE at index 11, per `NtorqSpeedOMeter4`.
+        # Temperature is TI-encoded on the wire (raw = C + 40); the phone
+        # applies a -40 bias, so 88 C physical must arrive as raw 128.
         sm4 = P.encode_speedometer4(state.speedometer_4())
-        assert sm4[8] == 88
+        assert sm4[8] == 128
         assert sm4[11] == 126  # 12.6 V, written as tenths of a volt
 
 
