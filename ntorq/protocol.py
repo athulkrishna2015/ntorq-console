@@ -493,6 +493,7 @@ def decode_phone_frame(raw: bytes) -> PhoneFrame | None:
             PhoneDataId.PLACE_TEXT,
             PhoneDataId.WEATHER_TEXT,
             PhoneDataId.CALLER,
+            0x52,  # rider-name greeting
             0x53,  # SMS
         ):
             return decode_text(raw, data_id)
@@ -510,7 +511,7 @@ def decode_phone_frame(raw: bytes) -> PhoneFrame | None:
         return PhoneFrame("challenge", raw, data_id, bytes(raw[2:18]))
 
     if start == StartId.A5 and data_id == 0x37:
-        return PhoneFrame("calibration", raw, data_id, dict(raw))
+        return PhoneFrame("calibration", raw, data_id, {"bytes": list(raw[2:])})
 
     if start == StartId.A5 and data_id == 0xF1:
         # Phone->cluster F1 (the vendor sendVehicleControl packet id):
@@ -530,23 +531,28 @@ def _decode_nav_control(raw: bytes, data_id: int) -> PhoneFrame:
     writer knows which was meant, and the cluster's tolerance for either has
     never been observed. Both are reported.
     """
-    distance_be = get_u16(raw, 2, "big")
-    distance_le = get_u16(raw, 2, "little")
-    eta_be = get_u16(raw, 4, "big")
-    eta_le = get_u16(raw, 4, "little")
-    remaining_be = get_u24(raw, 6, "big")
-    remaining_le = get_u24(raw, 6, "little")
+    notes: list[str] = []
+    padded = raw if len(raw) >= FRAME_SIZE else raw.ljust(FRAME_SIZE, b"\x00")
+    if len(raw) < FRAME_SIZE:
+        notes.append(f"short frame ({len(raw)} bytes, expected {FRAME_SIZE}); zero-padded to decode")
+
+    distance_be = get_u16(padded, 2, "big")
+    distance_le = get_u16(padded, 2, "little")
+    eta_be = get_u16(padded, 4, "big")
+    eta_le = get_u16(padded, 4, "little")
+    remaining_be = get_u24(padded, 6, "big")
+    remaining_le = get_u24(padded, 6, "little")
 
     payload = NavControl(
         distance_m=distance_be,
         eta_minutes=eta_be,
         remaining_m=remaining_be,
-        pictogram=get_u8(raw, 9),
-        rows=get_u8(raw, 10),
-        active=get_u8(raw, 11) != 0,
+        pictogram=get_u8(padded, 9),
+        rows=get_u8(padded, 10),
+        active=get_u8(padded, 11) != 0,
     )
 
-    notes = [ENDIAN_AMBIGUOUS_NOTE]
+    notes.append(ENDIAN_AMBIGUOUS_NOTE)
     if distance_be != distance_le:
         notes.append(
             f"distance is {distance_be} m big-endian or {distance_le} m "
@@ -554,9 +560,9 @@ def _decode_nav_control(raw: bytes, data_id: int) -> PhoneFrame:
         )
     if eta_be != eta_le:
         notes.append(f"ETA is {eta_be} or {eta_le} minutes depending on byte order")
-    if get_u8(raw, 19) != END_BYTE:
+    if len(raw) >= FRAME_SIZE and get_u8(padded, 19) != END_BYTE:
         notes.append(
-            f"byte 19 is 0x{get_u8(raw, 19):02X}, not the 0xFF terminator"
+            f"byte 19 is 0x{get_u8(padded, 19):02X}, not the 0xFF terminator"
         )
     # Byte 14: semantics still open. The 2026-12-16 capture carried 1 on
     # every frame with dist>0 (500 m) and 0 on the blank frame, which read
@@ -567,11 +573,11 @@ def _decode_nav_control(raw: bytes, data_id: int) -> PhoneFrame:
     # 8.14.1 builder writes 0 here and the cluster renders distance and
     # pictogram regardless (verified on hardware with 0, 1 and 5), so no
     # expectation is enforced; the value is recorded on the frame only.
-    if any(get_u8(raw, i) for i in (12, 13, 15, 16, 17, 18)):
+    if any(get_u8(padded, i) for i in (12, 13, 15, 16, 17, 18)):
         notes.append("padding bytes 12..18 are not zero")
-    if get_u8(raw, 10) not in (1, 2):
+    if get_u8(padded, 10) not in (1, 2):
         notes.append(
-            f"row count is {get_u8(raw, 10)}; the reference implementation "
+            f"row count is {get_u8(padded, 10)}; the reference implementation "
             "hardcodes 1 and the cluster's text area has three rows"
         )
 
@@ -579,9 +585,9 @@ def _decode_nav_control(raw: bytes, data_id: int) -> PhoneFrame:
         distance_m=distance_le,
         eta_minutes=eta_le,
         remaining_m=remaining_le,
-        pictogram=get_u8(raw, 9),
-        rows=get_u8(raw, 10),
-        active=get_u8(raw, 11) != 0,
+        pictogram=get_u8(padded, 9),
+        rows=get_u8(padded, 10),
+        active=get_u8(padded, 11) != 0,
     )
     return PhoneFrame(
         "nav-control",
@@ -605,6 +611,9 @@ class _NavControlWithAlt:
 
 def _decode_mobile_data(raw: bytes) -> PhoneFrame:
     notes: list[str] = []
+    padded = raw if len(raw) >= FRAME_SIZE else raw.ljust(FRAME_SIZE, b"\x00")
+    if len(raw) < FRAME_SIZE:
+        notes.append(f"short frame ({len(raw)} bytes, expected {FRAME_SIZE}); zero-padded to decode")
     time_hms = None
     temperature_c = None
 
@@ -614,25 +623,25 @@ def _decode_mobile_data(raw: bytes) -> PhoneFrame:
     # the overspeed-alert limit, byte 4 ambient/call state, byte 5 is 2,
     # bytes 6..8 are the 12-hour clock, byte 9 AM/PM, byte 10 missed calls,
     # byte 11 network type, bytes 12..14 day/month/year, byte 17 find-my.
-    packed = get_u8(raw, 2)
+    packed = get_u8(padded, 2)
     signal_bars, battery_bars = packed >> 4, packed & 0x0F
     if signal_bars > 9 or battery_bars > 9:
         notes.append(
             f"byte 2 is 0x{packed:02X}; signal/battery nibbles should be "
             "decimal digits (each <= 9)"
         )
-    hour, minute, second = get_u8(raw, 6), get_u8(raw, 7), get_u8(raw, 8)
+    hour, minute, second = get_u8(padded, 6), get_u8(padded, 7), get_u8(padded, 8)
     if 1 <= hour <= 12 and minute <= 59 and second <= 59:
         time_hms = (hour, minute, second)
-        if raw[4]:
-            temperature_c = (raw[4] + 256 if raw[4] > 127 else raw[4]) - 40
-    if get_u8(raw, 18):
+        if padded[4]:
+            temperature_c = padded[4] - 40
+    if get_u8(padded, 18):
         notes.append(
-            f"byte 18 is 0x{get_u8(raw, 18):02X} - the official mobile-data "
+            f"byte 18 is 0x{get_u8(padded, 18):02X} - the official mobile-data "
             "packet carries no checksum there, so this is the enriched layout's"
         )
-        expected = checksum(raw, 18)
-        if get_u8(raw, 18) != expected:
+        expected = checksum(padded, 18)
+        if get_u8(padded, 18) != expected:
             notes.append(
                 f"and it does not match: expected 0x{expected:02X}"
             )
@@ -640,17 +649,17 @@ def _decode_mobile_data(raw: bytes) -> PhoneFrame:
     payload = MobileDataPacket(
         signal_bars=signal_bars,
         battery_bars=battery_bars,
-        overspeed_kph=get_u8(raw, 3),
-        missed_calls=get_u8(raw, 10),
-        pm=get_u8(raw, 9) == 1,
-        incoming_call=get_u8(raw, 4) != 0,
+        overspeed_kph=get_u8(padded, 3),
+        missed_calls=get_u8(padded, 10),
+        pm=get_u8(padded, 9) == 1,
+        incoming_call=get_u8(padded, 4) != 0,
         # Byte 5 is a constant 2 in the official builder, not a mute flag.
         call_muted=False,
-        network_type=get_u8(raw, 11),
-        ack=get_u8(raw, 12) == 0x01,
+        network_type=get_u8(padded, 11),
+        ack=get_u8(padded, 12) == 0x01,
         time_hms=time_hms,
         temperature_c=temperature_c,
-        find_my_scooter=get_u8(raw, 17) != 0,
+        find_my_scooter=get_u8(padded, 17) != 0,
     )
     return PhoneFrame("mobile-data", raw, PhoneDataId.MOBILE_DATA, payload, notes)
 
@@ -699,7 +708,9 @@ def decode_text(raw: bytes, data_id: int) -> PhoneFrame:
             "of ten and twelve characters; hardware capture is still needed "
             "to confirm how the cluster places a 17-character packet."
         )
-    if get_u8(raw, 19) != END_BYTE:
+    if len(raw) < FRAME_SIZE:
+        notes.append(f"short frame ({len(raw)} bytes, expected {FRAME_SIZE})")
+    elif get_u8(raw, 19) != END_BYTE:
         notes.append(f"byte 19 is 0x{get_u8(raw, 19):02X}, not the 0xFF terminator")
 
     return PhoneFrame("text", raw, data_id, TextRow(text, data_id), notes)

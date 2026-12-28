@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ntorq.cli import build_cluster
 from ntorq.gatt.fastserver import FastGattServer
+from ntorq.sim import TICK_INTERVAL
 from ntorq.web.app import ConsoleServer
 
 
@@ -25,29 +26,39 @@ async def main():
     server.start_background()
     print('console:', server.url, flush=True)
 
-    gatt = FastGattServer(cluster, on_connect=lambda: None, on_disconnect=lambda: None)
+    gatt = FastGattServer(
+        cluster,
+        on_connect=lambda: None,
+        on_disconnect=lambda: None,
+        name=cluster.state.name,
+    )
     await gatt.start()
     print('REGISTERED', flush=True)
 
     try:
         while True:
-            for raw in cluster.poll():
-                cluster.record_out(raw)
-                if cluster.connected:
-                    gatt.notify(raw)
-            injected = getattr(cluster, "injected_frames", None)
-            if injected:
-                pending = list(injected)
-                injected.clear()
+            with server.app.lock:
+                produced = cluster.poll()
+                for raw in produced:
+                    cluster.record_out(raw)
+                injected = getattr(cluster, "injected_frames", None)
+                pending = list(injected) if injected else []
+                if injected:
+                    injected.clear()
                 for raw in pending:
                     cluster.record_out(raw)
-                    if cluster.connected:
-                        gatt.notify(raw)
-            await asyncio.sleep(0.1)
+                connected = cluster.connected
+            if connected:
+                for raw in produced:
+                    gatt.notify(raw)
+                for raw in pending:
+                    gatt.notify(raw)
+            await asyncio.sleep(TICK_INTERVAL)
     except asyncio.CancelledError:
         pass
     finally:
         await gatt.stop()
+        server.stop()
 
 
 if __name__ == '__main__':

@@ -602,6 +602,7 @@ class ClusterState:
             self.nav.active = False
             self.nav.text = ""
 
+        self._tick_laps(dt)
         if self.engine_running and self.ignition:
             distance_km = self.speed_kmh * dt / 3600.0
             self._add_distance(distance_km)
@@ -619,7 +620,6 @@ class ClusterState:
             self.engine_temp_c += (TEMP_IDLE_C - self.engine_temp_c) * min(1.0, dt / 600.0)
             self.idle_seconds = 0.0
 
-        self._tick_laps(dt)
         self._tick_zero_to_sixty(speed_before)
         self._tick_speed_stats(dt)
         self._update_automatic_states()
@@ -658,7 +658,6 @@ class ClusterState:
 
         if self._lap_running:
             self.lap_seconds = self.now - self._lap_started_at
-            self._add_distance(self.speed_kmh * dt / 3600.0)
 
     def _record_completed_lap(self) -> None:
         """Close the lap and fold it into sport and ride-stats records."""
@@ -673,13 +672,17 @@ class ClusterState:
             self.best_lap_seconds = self.lap_seconds
             self.best_lap_distance_tenths = self.lap_distance_tenths
             self.best_average_speed_kmh = average
-        if self.lap_distance_tenths > self.best_lap_distance_tenths:
+        if self.top_speed_kmh > self.best_top_speed_kmh:
             self.best_top_speed_kmh = self.top_speed_kmh
-        if 0 < self.shortest_time_seconds < self.best_shortest_time_seconds:
+        if self.shortest_time_seconds > 0 and (
+            self.best_shortest_time_seconds == 0.0
+            or self.shortest_time_seconds < self.best_shortest_time_seconds
+        ):
             self.best_shortest_time_seconds = self.shortest_time_seconds
 
         self.lap_seconds = 0.0
         self.lap_distance_tenths = 0
+        self._lap_distance_remainder = 0.0
 
     def _tick_zero_to_sixty(self, speed_before: float) -> None:
         """Time to 60 km/h, and the manual's rule for when to forget it.
@@ -809,11 +812,22 @@ class ClusterState:
             return
 
         if self.message is not None:
-            if self.message.until > self.now:
+            if self.message.kind == "nav":
+                if not (self.nav.active and self.nav.text):
+                    self.message = None
+                elif self.message.text != self.nav.text:
+                    self._set_message(self.nav.text, kind="nav", ttl=30.0)
+                    return
+                elif self.message.until > self.now:
+                    return
+                else:
+                    self.message = None
+            elif self.message.until > self.now:
                 return
-            # Expired. Fall through and re-derive what should be there now,
-            # rather than leaving a stale line on the display.
-            self.message = None
+            else:
+                # Expired. Fall through and re-derive what should be there now,
+                # rather than leaving a stale line on the display.
+                self.message = None
 
         if self.nav.active and self.nav.text:
             self._set_message(self.nav.text, kind="nav", ttl=30.0)
@@ -919,7 +933,7 @@ class ClusterState:
                 # greeting page itself is ignition firmware behaviour,
                 # not a message, so nothing is announced here.
                 self.phone_name = row.text.strip()
-                return frame
+                return
             is_nav = row.data_id in (
                 P.PhoneDataId.NAVIGATION_TEXT,
                 P.PhoneDataId.NAVIGATION_TEXT_2,
@@ -954,8 +968,9 @@ class ClusterState:
             )
 
         elif frame.kind == "unknown":
+            head = f"{frame.raw[0]:02X}" if frame.raw else "??"
             self.nav.notes.append(
-                f"unrecognised frame {frame.raw[0]:02X} {frame.data_id:02X} from "
+                f"unrecognised frame {head} {frame.data_id:02X} from "
                 "the phone; the cluster would ignore it"
             )
 
@@ -1032,9 +1047,13 @@ class ClusterState:
 
     def clear_faults(self) -> None:
         self.telltales.clear()
-        self.segment_icons.clear()
+        for icon in (SegIcon.SIDE_STAND, SegIcon.SERVICE, SegIcon.LOW_BATTERY):
+            self.segment_icons.discard(icon)
         self.raw_fuel_override = None
         self.fuel_litres = FUEL_HALF_L
         self.engine_temp_c = TEMP_IDLE_C
         self.side_stand = False
         self.side_stand_fault = False
+        if self.message is not None and self.message.kind == "warning":
+            self.message = None
+        self._update_automatic_states()

@@ -93,9 +93,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     try:
         while True:
-            for raw in cluster.poll():
-                cluster.record_out(raw)
-                if gatt is not None and cluster.connected:
+            with server.app.lock:
+                produced = cluster.poll()
+                for raw in produced:
+                    cluster.record_out(raw)
+                connected = cluster.connected
+            if gatt is not None and connected:
+                for raw in produced:
                     gatt.notify(raw)
             time.sleep(TICK_INTERVAL)
     except KeyboardInterrupt:
@@ -167,13 +171,13 @@ def cmd_ble(args: argparse.Namespace) -> int:
     gatt.start_background()
     try:
         while True:
-            for raw in cluster.poll():
+            produced = cluster.poll()
+            for raw in produced:
                 cluster.record_out(raw)
                 if cluster.connected:
                     gatt.notify(raw)
-            if args.print:
-                print(f"[{cluster.clock:8.2f}] {P.hexdump(raw[-1])}"
-                      if raw else "", end="", flush=True)
+                if args.print:
+                    print(f"[{cluster.clock:8.2f}] {P.hexdump(raw)}", flush=True)
             time.sleep(TICK_INTERVAL)
     except KeyboardInterrupt:
         print("\nble: stopping")
@@ -211,14 +215,14 @@ def cmd_frames(args: argparse.Namespace) -> int:
     cluster = build_cluster(args)
 
     if args.seconds:
-        produced = list(iter_frames(cluster, args.seconds))
-        for raw in produced:
+        for raw in iter_frames(cluster, args.seconds):
             cluster.record_out(raw)
+            if args.hex:
+                print(f"{cluster.clock:9.3f}  {P.hexdump(raw)}", flush=True)
     else:
         # Live, and as fast as the tick allows.
-        deadline = time.monotonic() + args.seconds if args.seconds else None
         try:
-            while deadline is None or time.monotonic() < deadline:
+            while True:
                 for raw in cluster.poll():
                     cluster.record_out(raw)
                     if args.hex:
@@ -490,6 +494,8 @@ def main(argv: list[str] | None = None) -> int:
     frames.add_argument("--hex", action="store_true", help="one line per frame")
     frames.add_argument("--replay", type=int, default=0, metavar="N",
                         help="print the last N frames and exit")
+    frames.add_argument("--realtime", action="store_true",
+                        help="sleep one tick interval between polls when --seconds 0")
     frames.set_defaults(func=cmd_frames)
 
     render = sub.add_parser("render", help="write the dash to an SVG file")

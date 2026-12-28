@@ -175,13 +175,17 @@ class SimulatedCluster:
             frames.append(P.encode_speedometer2(self.state.speedometer_2()))
         if due("18", PERIOD_FRAME_18):
             frames.append(P.encode_speedometer4(self.state.speedometer_4()))
-        if self.state.emit_frame_19 and due("19", PERIOD_FRAME_19):
-            frames.append(P.encode_speedometer3(self.state.speedometer_3()))
+        if self.state.emit_frame_19:
+            self._scheduled.setdefault("19", now - PERIOD_FRAME_19)
+            if due("19", PERIOD_FRAME_19):
+                frames.append(P.encode_speedometer3(self.state.speedometer_3()))
         if due("identity", PERIOD_IDENTITY) and not self._identity_sent:
             self._identity_sent = True
             frames.append(self.state.identity())
-        if "challenge" in self._scheduled and due("challenge", 30.0):
-            frames.append(self.state.challenge())
+        if self.state.send_challenge:
+            self._scheduled.setdefault("challenge", now - 30.0)
+            if due("challenge", 30.0):
+                frames.append(self.state.challenge())
 
         return frames
 
@@ -243,7 +247,7 @@ class SimulatedCluster:
         if frame.kind == "mobile-data" and not self._identity_sent:
             # A real cluster answers the first keepalive with its identity.
             self._identity_sent = False
-            self._scheduled["identity"] = self.clock
+            self._scheduled["identity"] = self.clock - PERIOD_IDENTITY
 
         return frame
 
@@ -287,6 +291,7 @@ class SimulatedCluster:
             "trip": state.selected_trip.value,
             "odometerKm": round(state.odometer_km(), 1),
             "speedKmh": round(state.speed_kmh, 1),
+            "throttlePercent": round(state.throttle_percent, 1),
             "topSpeedKmh": round(state.top_speed_kmh, 1),
             "averageSpeedKmh": round(state.average_speed_kmh, 1),
             "fuelLitres": round(state.fuel_litres, 2),

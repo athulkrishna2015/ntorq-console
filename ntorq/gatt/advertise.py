@@ -108,19 +108,21 @@ def build_advertising(
     notes: list[str] = []
     scan_response: bytes | None = None
 
+    flags_ad = (
+        bytes([0x02, ADV_TYPE_FLAGS, FLAGS_LE_GENERAL_DISCOVERABLE])
+        if include_flags
+        else b""
+    )
+
     if include_service_uuid:
-        payload = bytearray()
-        payload.append(0x00)  # length placeholder
-        if include_flags:
-            payload.append(ADV_TYPE_FLAGS)
-            payload.append(FLAGS_LE_GENERAL_DISCOVERABLE)
+        uuid_ad = bytearray([0x00, ADV_TYPE_SERVICE_UUIDS_128BIT])
         # The service UUID, as a raw 128-bit value with the Bluetooth base
         # suffix stripped. This is the whole of what the official app declares,
         # and adding it is what makes a UUID-filtered scan succeed where it
         # fails against the real cluster.
-        payload.append(ADV_TYPE_SERVICE_UUIDS_128BIT)
-        payload.extend(bytes.fromhex(SERVICE_UUID_HEX))
-        _truncate_to_fit(payload, MAX_ADVERTISING_DATA, tail_is_name=False)
+        uuid_ad.extend(bytes.fromhex(SERVICE_UUID_HEX))
+        _truncate_to_fit(uuid_ad, MAX_ADVERTISING_DATA - len(flags_ad), tail_is_name=False)
+        payload = bytearray(flags_ad) + uuid_ad
 
         # The name does not fit alongside it, so it goes in the scan response.
         response = name_record()
@@ -132,14 +134,9 @@ def build_advertising(
         if truncated:
             notes.append("the name was trimmed; the app's prefix filter still matches")
     else:
-        payload = bytearray()
-        payload.append(0x00)
-        if include_flags:
-            payload.append(ADV_TYPE_FLAGS)
-            payload.append(FLAGS_LE_GENERAL_DISCOVERABLE)
-        payload.append(ADV_TYPE_COMPLETE_LOCAL_NAME)
-        payload.extend(name_bytes)
-        _truncate_to_fit(payload, MAX_ADVERTISING_DATA, tail_is_name=True)
+        name_ad = name_record()
+        _truncate_to_fit(name_ad, MAX_ADVERTISING_DATA - len(flags_ad), tail_is_name=True)
+        payload = bytearray(flags_ad) + name_ad
         notes.append("name only, as measured on the real cluster")
 
     description = (

@@ -127,23 +127,31 @@ class ConsoleApp:
 
     def _cmd_speed(self, params: dict) -> dict:
         state = self.cluster.state
-        state.speed_kmh = float(params.get("value", state.speed_kmh))
-        state.throttle_percent = float(
-            params.get("throttle", min(100.0, state.speed_kmh * 1.4))
+        state.speed_kmh = max(0.0, float(params.get("value", state.speed_kmh)))
+        state.throttle_percent = max(
+            0.0,
+            min(100.0, float(params.get("throttle", min(100.0, state.speed_kmh * 1.4)))),
         )
+        state._update_automatic_states()
         return {"speed": state.speed_kmh}
 
     def _cmd_throttle(self, params: dict) -> dict:
         state = self.cluster.state
-        state.throttle_percent = float(params.get("value", 0))
+        state.throttle_percent = max(0.0, min(100.0, float(params.get("value", 0))))
         return {"throttle": state.throttle_percent}
 
     def _cmd_fuel(self, params: dict) -> dict:
         from ..cluster import FUEL_FULL_L
 
-        litres = float(params.get("litres", FUEL_FULL_L))
+        raw_val = params.get("litres")
+        if raw_val is None:
+            raw_val = params.get("value", FUEL_FULL_L)
+        litres = float(raw_val)
         state = self.cluster.state
         state.fuel_litres = max(0.0, min(FUEL_FULL_L, litres))
+        if params.get("clearOverride"):
+            state.raw_fuel_override = None
+        state._update_automatic_states()
         return {
             "fuelLitres": state.fuel_litres,
             "fuelBars": state.fuel_bars(),
@@ -193,9 +201,14 @@ class ConsoleApp:
     def _cmd_temp(self, params: dict) -> dict:
         from ..cluster import TEMP_OVER_RANGE_C
 
-        celsius = float(params.get("celsius", 25))
-        self.cluster.state.engine_temp_c = max(-20.0, min(TEMP_OVER_RANGE_C + 10, celsius))
-        return {"tempC": self.cluster.state.engine_temp_c}
+        raw_val = params.get("celsius")
+        if raw_val is None:
+            raw_val = params.get("value", 25)
+        celsius = float(raw_val)
+        state = self.cluster.state
+        state.engine_temp_c = max(-20.0, min(TEMP_OVER_RANGE_C + 10, celsius))
+        state._update_automatic_states()
+        return {"tempC": state.engine_temp_c}
 
     # --- mode ---------------------------------------------------------
 
@@ -242,10 +255,10 @@ class ConsoleApp:
         on = bool(params.get("on", True))
         state = self.cluster.state
         state.ignition = on
-        state.engine_running = on
-        state.ignition_at = state.now
-        state.now = 0.0 if on else state.now
+        state.engine_running = on and not state.side_stand
         if on:
+            state.ignition_at = state.now
+            state._update_automatic_states()
             state.announce("FUEL EMPTY" if state.fuel_at_reserve() else state.mode.label)
         else:
             state.message = None
@@ -464,19 +477,48 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": f"no route for {path}"}, status=HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
-        length = int(self.headers.get("Content-Length") or 0)
+        path, _, _query = self.path.partition("?")
+        if path != "/api/command":
+            return self._json(
+                {"error": f"no POST route for {path}"},
+                status=HTTPStatus.NOT_FOUND,
+            )
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._json(
+                {"error": "invalid Content-Length header"},
+                status=HTTPStatus.BAD_REQUEST,
+            )
+        if length < 0:
+            return self._json(
+                {"error": "negative Content-Length header"},
+                status=HTTPStatus.BAD_REQUEST,
+            )
         raw = self.rfile.read(length) if length else b"{}"
         try:
             body = json.loads(raw or b"{}")
         except json.JSONDecodeError as exc:
             return self._json({"error": f"body is not JSON: {exc}"},
                               status=HTTPStatus.BAD_REQUEST)
+        if not isinstance(body, dict):
+            return self._json(
+                {"error": "request body must be a JSON object"},
+                status=HTTPStatus.BAD_REQUEST,
+            )
 
         name = body.get("command")
-        params = body.get("params") or {}
+        params = body.get("params")
+        if params is None:
+            params = {}
+        if not isinstance(params, dict):
+            return self._json(
+                {"error": "params must be a JSON object"},
+                status=HTTPStatus.BAD_REQUEST,
+            )
         try:
             result = self.app.command(str(name), params)
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             return self._json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
         self._json({"ok": True, "result": result, "state": self.app.snapshot()})
 

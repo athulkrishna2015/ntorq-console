@@ -313,16 +313,16 @@ def segment_text(
 
 
 def icon_bluetooth(x: float, y: float, size: float, color: str) -> str:
-    h = size / 2
-    w = size * 0.42
+    cx = size * 0.46
+    rx = size * 0.82
+    lx = size * 0.16
     return (
         f'<g stroke="{color}" stroke-width="{size * 0.11:.2f}" fill="none" '
         f'stroke-linejoin="round" stroke-linecap="round" '
         f'transform="translate({x:.1f},{y:.1f})">'
-        f'<path d="M {w:.1f},{0:.1f} L {size - w:.1f},{h * 0.62:.1f} '
-        f'L {w:.1f},{size:.1f} L {w:.1f},{0:.1f}"/>'
-        f'<path d="M {w:.1f},{0:.1f} L {size - w:.1f},{h * 1.38:.1f} '
-        f'L {w:.1f},{size:.1f}"/></g>'
+        f'<path d="M {lx:.1f},{size * 0.28:.1f} L {rx:.1f},{size * 0.72:.1f} '
+        f'L {cx:.1f},{size * 0.94:.1f} L {cx:.1f},{size * 0.06:.1f} '
+        f'L {rx:.1f},{size * 0.28:.1f} L {lx:.1f},{size * 0.72:.1f}"/></g>'
     )
 
 
@@ -344,33 +344,47 @@ def icon_fuel_pump(x: float, y: float, size: float, color: str) -> str:
 
 
 def icon_engine(x: float, y: float, size: float, color: str) -> str:
-    """The malfunction indicator: an engine block with a fan on top."""
+    """ISO check-engine / malfunction indicator lamp silhouette."""
+    sw = size * 0.08
     return (
-        f'<g transform="translate({x:.1f},{y:.1f})">'
-        f'<rect x="{size * 0.06:.1f}" y="{size * 0.42:.1f}" width="{size * 0.62:.1f}" '
-        f'height="{size * 0.40:.1f}" rx="{size * 0.05:.1f}" fill="none" '
-        f'stroke="{color}" stroke-width="{size * 0.09:.1f}"/>'
-        f'<circle cx="{size * 0.34:.1f}" cy="{size * 0.26:.1f}" r="{size * 0.14:.1f}" '
-        f'fill="none" stroke="{color}" stroke-width="{size * 0.09:.1f}"/>'
-        f'<circle cx="{size * 0.80:.1f}" cy="{size * 0.52:.1f}" r="{size * 0.13:.1f}" '
-        f'fill="none" stroke="{color}" stroke-width="{size * 0.09:.1f}"/>'
-        f'<path d="M {size * 0.68:.1f},{size * 0.40:.1f} L {size * 0.46:.1f},{size * 0.40:.1f}" '
-        f'stroke="{color}" stroke-width="{size * 0.09:.1f}"/>'
+        f'<g transform="translate({x:.1f},{y:.1f})" fill="none" '
+        f'stroke="{color}" stroke-width="{sw:.1f}" stroke-linecap="round" stroke-linejoin="round">'
+        # Top cap / valve cover bar
+        f'<path d="M {size * 0.30:.1f},{size * 0.20:.1f} H {size * 0.62:.1f} '
+        f'M {size * 0.46:.1f},{size * 0.20:.1f} V {size * 0.32:.1f}"/>'
+        # Left radiator / fan bracket
+        f'<path d="M {size * 0.08:.1f},{size * 0.38:.1f} V {size * 0.72:.1f} '
+        f'M {size * 0.08:.1f},{size * 0.55:.1f} H {size * 0.20:.1f}"/>'
+        # Main engine block contour with lower sump and right exhaust flange
+        f'<path d="M {size * 0.20:.1f},{size * 0.36:.1f} L {size * 0.28:.1f},{size * 0.32:.1f} '
+        f'H {size * 0.66:.1f} L {size * 0.74:.1f},{size * 0.42:.1f} '
+        f'H {size * 0.86:.1f} V {size * 0.36:.1f} H {size * 0.94:.1f} '
+        f'V {size * 0.74:.1f} H {size * 0.86:.1f} V {size * 0.68:.1f} '
+        f'H {size * 0.74:.1f} L {size * 0.66:.1f},{size * 0.78:.1f} '
+        f'H {size * 0.34:.1f} L {size * 0.20:.1f},{size * 0.68:.1f} Z"/>'
         f"</g>"
     )
 
 
 def icon_high_beam(x: float, y: float, size: float, color: str) -> str:
+    """ISO high-beam headlamp: D-shaped housing with five horizontal beams."""
+    sw = size * 0.09
+    rays = "".join(
+        f'<line x1="{size * 0.04:.1f}" y1="{size * ry:.1f}" '
+        f'x2="{size * 0.36:.1f}" y2="{size * ry:.1f}"/>'
+        for ry in (0.20, 0.35, 0.50, 0.65, 0.80)
+    )
     return (
-        f'<g transform="translate({x:.1f},{y:.1f})" fill="{color}">'
-        f'<path d="M {size * 0.86:.1f},{size * 0.06:.1f} '
-        f'a {size * 0.86:.1f},{size * 0.86:.1f} 0 1,0 0,1 Z" opacity="0.0"/>'
-        f'<path d="M {size * 0.92:.1f},{size * 0.10:.1f} '
-        f'A {size * 0.90:.1f},{size * 0.90:.1f} 0 0,1 {size * 0.10:.1f},{size * 0.55:.1f} '
-        f'L {size * 0.10:.1f},{size * 0.45:.1f} '
-        f'A {size * 0.90:.1f},{size * 0.90:.1f} 0 0,1 {size * 0.92:.1f},{size * 0.10:.1f} Z"/>'
-        f'<rect x="0" y="{size * 0.38:.1f}" width="{size * 0.34:.1f}" '
-        f'height="{size * 0.24:.1f}" rx="{size * 0.05:.1f}"/>'
+        f'<g transform="translate({x:.1f},{y:.1f})" stroke="{color}" '
+        f'stroke-width="{sw:.1f}" stroke-linecap="round" stroke-linejoin="round">'
+        + rays
+        + f'<path d="M {size * 0.48:.1f},{size * 0.18:.1f} '
+        f'C {size * 0.43:.1f},{size * 0.38:.1f} {size * 0.43:.1f},{size * 0.62:.1f} '
+        f'{size * 0.48:.1f},{size * 0.82:.1f} '
+        f'C {size * 0.78:.1f},{size * 0.82:.1f} {size * 0.96:.1f},{size * 0.68:.1f} '
+        f'{size * 0.96:.1f},{size * 0.50:.1f} '
+        f'C {size * 0.96:.1f},{size * 0.32:.1f} {size * 0.78:.1f},{size * 0.18:.1f} '
+        f'{size * 0.48:.1f},{size * 0.18:.1f} Z" fill="none"/>'
         f"</g>"
     )
 
@@ -438,14 +452,23 @@ def icon_envelope(x: float, y: float, size: float, color: str) -> str:
 
 
 def icon_helmet(x: float, y: float, size: float, color: str, bg: str = INK) -> str:
-    """The helmet reminder. The manual shows it as a filled block."""
+    """The helmet reminder: filled dark badge with a full-face helmet cutout."""
+    h = size * 0.80
     return (
         f'<g transform="translate({x:.1f},{y:.1f})">'
-        f'<rect x="0" y="0" width="{size:.1f}" height="{size * 0.78:.1f}" '
+        f'<rect x="0" y="0" width="{size:.1f}" height="{h:.1f}" '
         f'rx="{size * 0.14:.1f}" fill="{color}"/>'
-        f'<path d="M {size * 0.12:.1f},{size * 0.78:.1f} '
-        f'A {size * 0.38:.1f},{size * 0.38:.1f} 0 0,1 {size * 0.76:.1f},0 Z" '
-        f'fill="{bg}"/>'
+        # Full-face helmet silhouette in background ink
+        f'<path d="M {size * 0.22:.1f},{h * 0.82:.1f} '
+        f'C {size * 0.16:.1f},{h * 0.50:.1f} {size * 0.28:.1f},{h * 0.14:.1f} '
+        f'{size * 0.56:.1f},{h * 0.14:.1f} '
+        f'C {size * 0.76:.1f},{h * 0.14:.1f} {size * 0.86:.1f},{h * 0.34:.1f} '
+        f'{size * 0.86:.1f},{h * 0.54:.1f} '
+        f'L {size * 0.84:.1f},{h * 0.82:.1f} Z" fill="{bg}"/>'
+        # Visor opening back in foreground ink
+        f'<path d="M {size * 0.54:.1f},{h * 0.36:.1f} L {size * 0.84:.1f},{h * 0.38:.1f} '
+        f'L {size * 0.82:.1f},{h * 0.60:.1f} L {size * 0.52:.1f},{h * 0.58:.1f} Z" '
+        f'fill="{color}"/>'
         f"</g>"
     )
 
@@ -603,20 +626,36 @@ class RenderOptions:
 def render_svg(state: ClusterState, options: RenderOptions | None = None) -> str:
     """Render the cluster face as a standalone SVG document."""
     opt = options or RenderOptions()
+    effective_opt = (
+        RenderOptions(
+            all_segments=True,
+            show_debug_overlay=opt.show_debug_overlay,
+            segment_test=True,
+        )
+        if opt.segment_test
+        else opt
+    )
+
+    if not state.ignition and not effective_opt.all_segments:
+        glass_contents = [_glass_background()]
+    else:
+        glass_contents = [
+            _glass_background(),
+            _top_row(state, effective_opt),
+            _second_row(state, effective_opt),
+            _speed(state, effective_opt),
+            _status_line(state, effective_opt),
+            _bottom_row(state, effective_opt),
+            _text_area(state, effective_opt),
+        ]
 
     body = [
         _defs(),
         _surround(state),
         f'<g transform="translate({GLASS_X:.0f},{GLASS_Y:.0f})">',
-        _glass_background(),
-        _top_row(state, opt),
-        _second_row(state, opt),
-        _speed(state, opt),
-        _status_line(state, opt),
-        _bottom_row(state, opt),
-        _text_area(state, opt),
+        *glass_contents,
         "</g>",
-        _lamps(state),
+        _lamps(state, effective_opt),
         _wordmark(),
     ]
     return (
@@ -630,22 +669,33 @@ def render_svg(state: ClusterState, options: RenderOptions | None = None) -> str
 
 
 def _defs() -> str:
-    """The diagonal stripe that gives the text its segment-LCD texture."""
+    """LCD gradients, bezel finish, and segment-LCD ink patterns."""
     return (
         "<defs>"
         '<linearGradient id="lcd" x1="0" y1="0" x2="0" y2="1">'
         f'<stop offset="0" stop-color="{LCD_BG_TOP}"/>'
         f'<stop offset="1" stop-color="{LCD_BG_BOTTOM}"/>'
         "</linearGradient>"
+        '<linearGradient id="bezel-grad" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#222429"/>'
+        f'<stop offset="0.18" stop-color="{BEZEL}"/>'
+        '<stop offset="0.88" stop-color="#121316"/>'
+        '<stop offset="1" stop-color="#1c1e22"/>'
+        "</linearGradient>"
+        '<linearGradient id="trim-strip" x1="0" y1="0" x2="1" y2="0">'
+        '<stop offset="0" stop-color="#6b7078"/>'
+        '<stop offset="0.5" stop-color="#d7dce3"/>'
+        '<stop offset="1" stop-color="#6b7078"/>'
+        "</linearGradient>"
         f'<pattern id="{INK_PATTERN}" patternUnits="userSpaceOnUse" width="7" height="7" '
         'patternTransform="rotate(-28)">'
         f'<rect width="7" height="7" fill="{INK}"/>'
         f'<rect width="2.1" height="7" fill="{LCD_BG_TOP}" opacity="0.85"/>'
         "</pattern>"
-        f'<pattern id="{WARN_PATTERN}" patternUnits="userSpaceOnUse" width="7" height="7" '
-        'patternTransform="rotate(-28)">'
-        f'<rect width="7" height="7" fill="{INK}"/>'
-        f'<rect width="2.1" height="7" fill="{LCD_BG_TOP}" opacity="0.85"/>'
+        f'<pattern id="{WARN_PATTERN}" patternUnits="userSpaceOnUse" width="8" height="8" '
+        'patternTransform="rotate(45)">'
+        f'<rect width="8" height="8" fill="{INK}"/>'
+        f'<rect width="3.6" height="8" fill="{LCD_BG_TOP}" opacity="0.92"/>'
         "</pattern>"
         "</defs>"
     )
@@ -654,66 +704,123 @@ def _defs() -> str:
 def _glass_background() -> str:
     return (
         f'<rect x="0" y="0" width="{GLASS_W:.0f}" height="{GLASS_H:.0f}" '
+        f'fill="{LCD_BG_TOP}"/>'
+        f'<rect x="0" y="0" width="{GLASS_W:.0f}" height="{GLASS_H:.0f}" '
         f'fill="url(#lcd)"/>'
+        f'<rect x="1" y="1" width="{GLASS_W - 2:.0f}" height="{GLASS_H - 2:.0f}" '
+        f'fill="none" stroke="#9aa097" stroke-width="2" opacity="0.55"/>'
+    )
+
+
+def _tvs_emblem() -> str:
+    """Raised metallic TVS leaping-horse crest centered on the top bezel."""
+    return (
+        '<g transform="translate(472,30)" fill="#d8dde5">'
+        # Stylized racing-horse crest (pure geometric primitives)
+        '<path d="M 4,34 C 12,24 22,18 34,15 L 42,8 C 46,6 52,8 54,13 '
+        'L 46,16 C 48,20 44,25 38,26 L 48,34 L 40,35 L 30,27 '
+        'C 22,28 16,32 10,38 Z"/>'
+        '<path d="M 16,22 L 26,12 L 32,14 L 22,22 Z" opacity="0.85"/>'
+        "</g>"
     )
 
 
 def _surround(state: ClusterState) -> str:
-    """The moulded surround the display sits in."""
+    """The fighter-jet inspired sculpted surround the display sits in."""
+    outer = (
+        "M 118,52 L 378,52 L 422,24 L 578,24 L 622,52 L 882,52 "
+        "Q 944,54 962,112 L 990,468 Q 995,530 940,546 L 788,574 "
+        "Q 500,598 212,574 L 60,546 Q 5,530 10,468 L 38,112 "
+        "Q 56,54 118,52 Z"
+    )
+    inner_chamfer = (
+        "M 128,64 L 382,64 L 424,36 L 576,36 L 618,64 L 872,64 "
+        "Q 932,66 948,118 L 976,464 Q 980,518 932,532 L 784,560 "
+        "Q 500,582 216,560 L 68,532 Q 20,518 24,464 L 52,118 "
+        "Q 68,66 128,64 Z"
+    )
     return (
-        f'<path d="M 92,86 L 908,86 Q 950,86 962,126 L 990,470 '
-        f'Q 996,528 944,540 L 806,556 Q 500,572 194,556 L 56,540 '
-        f'Q 4,528 10,470 L 38,126 Q 50,86 92,86 Z" fill="{BEZEL}"/>'
-        f'<path d="M 92,86 L 908,86 Q 950,86 962,126 L 990,470 '
-        f'Q 996,528 944,540 L 806,556 Q 500,572 194,556 L 56,540 '
-        f'Q 4,528 10,470 L 38,126 Q 50,86 92,86 Z" fill="none" '
-        f'stroke="{BEZEL_EDGE}" stroke-width="3"/>'
-        f'<rect x="{GLASS_X - 8:.0f}" y="{GLASS_Y - 8:.0f}" width="{GLASS_W + 16:.0f}" '
-        f'height="{GLASS_H + 16:.0f}" rx="6" fill="{BEZEL_HI}"/>'
+        f'<path d="{outer}" fill="url(#bezel-grad)" stroke="{BEZEL_EDGE}" stroke-width="3"/>'
+        f'<path d="{inner_chamfer}" fill="none" stroke="#2c2f36" stroke-width="1.5"/>'
+        + _tvs_emblem()
+        + f'<rect x="{GLASS_X - 10:.0f}" y="{GLASS_Y - 10:.0f}" width="{GLASS_W + 20:.0f}" '
+        f'height="{GLASS_H + 20:.0f}" rx="8" fill="#0d0e10" stroke="{BEZEL_HI}" stroke-width="2"/>'
         f'<rect x="{GLASS_X:.0f}" y="{GLASS_Y:.0f}" width="{GLASS_W:.0f}" '
         f'height="{GLASS_H:.0f}" fill="url(#lcd)"/>'
-        # The bright strips above and below the glass (reference frames).
-        f'<rect x="{GLASS_X - 30:.0f}" y="{GLASS_Y - 14:.0f}" width="{GLASS_W + 60:.0f}" '
-        f'height="3" fill="#c9ced6"/>'
-        f'<rect x="{GLASS_X - 30:.0f}" y="{GLASS_Y + GLASS_H + 10:.0f}" '
-        f'width="{GLASS_W + 60:.0f}" height="3" fill="#c9ced6"/>'
+        # Metallic chrome trim strips above and below the LCD glass.
+        f'<rect x="{GLASS_X - 24:.0f}" y="{GLASS_Y - 16:.0f}" width="{GLASS_W + 48:.0f}" '
+        f'height="3" rx="1.5" fill="url(#trim-strip)"/>'
+        f'<rect x="{GLASS_X - 24:.0f}" y="{GLASS_Y + GLASS_H + 12:.0f}" '
+        f'width="{GLASS_W + 48:.0f}" height="3" rx="1.5" fill="url(#trim-strip)"/>'
     )
 
 
+def _format_lap_timer(seconds: float) -> str:
+    """Format lap duration as MM:SS:CC (centiseconds, matching the real cluster)."""
+    total_cs = max(0, int(round(seconds * 100)))
+    mins, rem = divmod(total_cs, 6000)
+    secs, cs = divmod(rem, 100)
+    return f"{mins % 100:02d}:{secs:02d}:{cs:02d}"
+
+
 def _top_row(state: ClusterState, opt: RenderOptions) -> str:
-    """Trip distance, odometer and clock - manual 1a, 1b and 1k."""
+    """Trip/lap distance, odometer or lap timer, and clock/avg-speed box."""
+    in_lap_mode = state.mode in (
+        Mode.SPORT,
+        Mode.RIDE_STATS_LAST,
+        Mode.RIDE_STATS_BEST,
+    )
     trip = _trip_text(state)
     trip_w = seven_segment_width(trip, 30)
     odo = str(int(state.odometer_km()))
     odo_w = seven_segment_width(odo, 34)
 
+    lap_ink = INK if (in_lap_mode or opt.all_segments) else INK_DIM
+    odo_ink = INK if (not in_lap_mode or opt.all_segments) else INK_DIM
+
+    center_parts: list[str] = [
+        label("ODO", 178, 68, 11, color=odo_ink, italic=True),
+    ]
+    if in_lap_mode or opt.all_segments:
+        center_parts.extend(
+            [
+                icon_stopwatch(196, 16, 16, lap_ink),
+                label("MIN", 224, 14, 9, color=lap_ink, italic=True),
+                label("SEC", 296, 14, 9, color=lap_ink, italic=True),
+                label("MILLI", 368, 14, 9, color=lap_ink, italic=True),
+            ]
+        )
+    if in_lap_mode:
+        if state.mode == Mode.SPORT:
+            lap_s = state.lap_seconds
+        elif state.mode == Mode.RIDE_STATS_LAST:
+            lap_s = state.previous_lap_seconds
+        else:
+            lap_s = state.best_lap_seconds
+        timer_text = _format_lap_timer(lap_s)
+        center_parts.append(
+            seven_segment(timer_text, 218, 22, 32, all_segments=opt.all_segments)
+        )
+    else:
+        center_parts.extend(
+            [
+                seven_segment(odo, 216, 22, 34, all_segments=opt.all_segments),
+                label("KM", 222 + odo_w, 50, 11),
+            ]
+        )
+
     return "".join(
         [
-            # All-segments reference: "LAPTRIP" is one printed legend with
-            # the F/A/B boxes after it.
-            label("LAP", 14, 22, 12, italic=True),
+            # All-segments reference: "LAP" & "TRIP" legends with F/A/B boxes.
+            label("LAP", 14, 22, 12, color=INK if (in_lap_mode or opt.all_segments) else INK_DIM, italic=True),
             label("TRIP", 42, 22, 12, italic=True),
             _trip_letter(state),
             seven_segment(trip, 14, 32, 30, all_segments=opt.all_segments),
             label("KM", 18 + trip_w, 58, 10),
-            # The trip selector. The manual's illustration shows `LAP`, `TRIP`
-            # and then the F/A/B choices; the selected one is filled. Which
-            # trip is selected arrives in `5A 10` index 8 as SELECTED_TRIP,
-            # and the app's `Session` reads it, so the box is driven by the
-            # same value the phone decodes rather than by display-only state.
             _trip_selector(state),
-            # The diagonal rule the manual draws between the trip zone and the
-            # odometer zone.
+            # Signature diagonal divider between trip and odometer/lap zones.
             f'<path d="M 208,4 L 172,72" stroke="{INK}" stroke-width="1.6" fill="none"/>',
-            label("ODO", 178, 68, 11, italic=True),
-            # Lap-timer legends (printed, always there in the reference):
-            # the digits themselves only light in sport/lap contexts.
-            icon_stopwatch(196, 14, 16, INK),
-            label("MIN", 224, 13, 9, italic=True),
-            label("SEC", 284, 13, 9, italic=True),
-            label("MILLI", 344, 13, 9, italic=True),
-            seven_segment(odo, 216, 16, 34, all_segments=opt.all_segments),
-            label("KM", 222 + odo_w, 44, 11),
+            *center_parts,
             _clock_box(state, opt),
         ]
     )
@@ -781,15 +888,19 @@ def _trip_text(state: ClusterState) -> str:
 def _clock_box(state: ClusterState, opt: RenderOptions) -> str:
     """Manual 1b: 12-hour, with AM/PM. In ride-stats modes the same box
     carries the lap average speed instead (manual 3.1c/3.2a)."""
-    box_x, box_w = 552.0, 186.0
+    box_x, box_w = 598.0, 188.0
     box = (
         f'<rect x="{box_x:.0f}" y="6" width="{box_w:.0f}" height="62" rx="8" '
         f'fill="none" stroke="{INK}" stroke-width="1.8"/>'
     )
-    # Printed legend inside the box (all-segments reference).
-    legend = label("AVG SPEED", box_x + 10, 18, 8, weight="700")
+    in_stats = state.mode in (Mode.RIDE_STATS_LAST, Mode.RIDE_STATS_BEST)
+    legend = (
+        label("AVG SPEED", box_x + 10, 18, 8, color=INK if in_stats else INK_DIM, weight="700")
+        if (in_stats or opt.all_segments)
+        else ""
+    )
 
-    if state.mode in (Mode.RIDE_STATS_LAST, Mode.RIDE_STATS_BEST):
+    if in_stats:
         avg = (
             state.previous_average_speed_kmh
             if state.mode == Mode.RIDE_STATS_LAST
@@ -803,7 +914,7 @@ def _clock_box(state: ClusterState, opt: RenderOptions) -> str:
                 box,
                 legend,
                 seven_segment(text, x, 24, 26, all_segments=opt.all_segments),
-                label("KM/H", x + digits_w + 8, 60, 9),
+                label("km/h", x + digits_w + 8, 56, 10, italic=True),
             ]
         )
 
@@ -877,8 +988,15 @@ def _second_row(state: ClusterState, opt: RenderOptions) -> str:
 
 
 def _speed(state: ClusterState, opt: RenderOptions) -> str:
-    """Manual 1d: the speedometer, in large central digits."""
-    value = int(round(state.speed_kmh))
+    """Manual 1d: the speedometer (or TOP SPEED in Ride Stats), in large central digits."""
+    in_stats = state.mode in (Mode.RIDE_STATS_LAST, Mode.RIDE_STATS_BEST)
+    if state.mode == Mode.RIDE_STATS_BEST:
+        shown = state.best_top_speed_kmh or state.top_speed_kmh
+    elif state.mode == Mode.RIDE_STATS_LAST:
+        shown = state.top_speed_kmh
+    else:
+        shown = state.speed_kmh
+    value = int(round(shown))
     # The speedometer is a three-digit field, and a field that is not full goes
     # **blank** on the left rather than reading `062`. Zero-padding would put a
     # leading zero in front of every speed under a hundred: wrong to look at,
@@ -888,12 +1006,27 @@ def _speed(state: ClusterState, opt: RenderOptions) -> str:
     digits = f"{value:3d}" if value < 1000 else str(value)
     width = seven_segment_width(digits, 112)
     x = 400 - width / 2
-    return "".join(
+    parts = []
+    if in_stats or opt.all_segments:
+        parts.append(
+            label(
+                "TOP SPEED",
+                400,
+                112,
+                12,
+                color=INK if in_stats else INK_DIM,
+                weight="700",
+                anchor="middle",
+                italic=True,
+            )
+        )
+    parts.extend(
         [
             seven_segment(digits, x, 122, 112, all_segments=opt.all_segments, skew=-9.0),
             label("km/h", x + width + 10, 238, 14, italic=True),
         ]
     )
+    return "".join(parts)
 
 
 def _status_line(state: ClusterState, opt: RenderOptions) -> str:
@@ -965,12 +1098,12 @@ def _bottom_row(state: ClusterState, opt: RenderOptions) -> str:
     # bottom, with the thermometer and coolant symbols beside it.
     parts.extend(
         [
-            icon_thermometer(8, 264, 20, INK),
-            icon_oil(10, 290, 18, INK),
-            gauge_bars(52, 258, 26, 94, state.temp_bars(),
+            icon_thermometer(8, 258, 20, INK),
+            icon_oil(10, 284, 18, INK),
+            gauge_bars(52, 250, 26, 92, state.temp_bars(),
                        blink_last=state.temp_over_range(), flip=True),
-            label("H", 46, 256, 11, italic=True, anchor="end"),
-            label("C", 46, 354, 11, italic=True, anchor="end"),
+            label("H", 46, 252, 11, italic=True, anchor="end"),
+            label("C", 46, 344, 11, italic=True, anchor="end"),
         ]
     )
     # Phone cluster at the bottom-left corner of the text rows (reference
@@ -986,11 +1119,11 @@ def _bottom_row(state: ClusterState, opt: RenderOptions) -> str:
     # pump symbol beside it.
     parts.extend(
         [
-            gauge_bars(706, 258, 26, 94, state.fuel_bars(),
+            gauge_bars(702, 250, 26, 92, state.fuel_bars(),
                        blink_last=state.fuel_at_reserve()),
-            label("F", 740, 256, 11, italic=True),
-            label("E", 740, 354, 11, italic=True),
-            icon_fuel_pump(746, 260, 20, INK),
+            label("F", 744, 252, 11, italic=True),
+            label("E", 744, 344, 11, italic=True),
+            icon_fuel_pump(752, 256, 20, INK),
         ]
     )
     # The navigation pin sits at the bottom-right corner, below the fuel
@@ -1193,52 +1326,50 @@ BEZEL_SLOTS: tuple[tuple[str, float, float], ...] = (
 )
 
 
-def _lamps(state: ClusterState) -> str:
-    """Manual page 25, items 1-7: every lamp the manual lists.
+def _lamps(state: ClusterState, opt: RenderOptions | None = None) -> str:
+    """Manual page 25, items 1-7: every telltale lamp on the left and right wings.
 
-    Two of them, eco and power, share one moulded unit, so they are drawn as a
-    pair rather than as two separate lamps.
+    ECO and PWR share one moulded dual-LED unit; when active, both the LED pill
+    and its legend light up, matching the real cluster bezel.
     """
-    parts: list[str] = []
-    eco_on = Telltale.ECO in state.telltales
-    power_on = Telltale.POWER in state.telltales
+    test_all = bool(opt and opt.segment_test)
+    telltales = set(Telltale) if test_all else state.telltales
 
-    def lamp(color: str) -> str:
-        return color
+    parts: list[str] = []
+    turn_l = Telltale.TURN_LEFT in telltales
+    high_beam = Telltale.HIGH_BEAM in telltales
+    eco_on = Telltale.ECO in telltales
+    power_on = Telltale.POWER in telltales
+    turn_r = Telltale.TURN_RIGHT in telltales
+    low_fuel = Telltale.LOW_FUEL in telltales
+    mil_on = Telltale.MIL in telltales
+    notify_on = Telltale.NOTIFY in telltales
 
     # Left column.
+    parts.append(_arrow_icon(46, 138, 30, GREEN if turn_l else LAMP_OFF, -1))
+    parts.append(icon_high_beam(46, 210, 28, BLUE if high_beam else LAMP_OFF))
     parts.append(
-        _arrow_icon(46, 138, 30, GREEN if Telltale.TURN_LEFT in state.telltales else LAMP_OFF, -1)
+        label("ECO", 34, 293, 9.5, color=GREEN if eco_on else "#4b4f57", weight="700")
     )
     parts.append(
-        icon_high_beam(46, 210, 28, BLUE if Telltale.HIGH_BEAM in state.telltales else LAMP_OFF)
-    )
-    parts.append(label("ECO", 34, 292, 9, color=LAMP_OFF, weight="700"))
-    parts.append(label("PWR", 34, 306, 9, color=LAMP_OFF, weight="700"))
-    parts.append(
-        f'<rect x="66" y="284" width="16" height="11" rx="2" '
-        f'fill="{lamp(GREEN if eco_on else LAMP_OFF)}"/>'
+        label("PWR", 34, 308, 9.5, color=AMBER if power_on else "#4b4f57", weight="700")
     )
     parts.append(
-        f'<rect x="66" y="298" width="16" height="11" rx="2" '
-        f'fill="{lamp(AMBER if power_on else LAMP_OFF)}"/>'
+        f'<rect x="64" y="284" width="18" height="11" rx="2.5" '
+        f'fill="{GREEN if eco_on else LAMP_OFF}"/>'
+    )
+    parts.append(
+        f'<rect x="64" y="299" width="18" height="11" rx="2.5" '
+        f'fill="{AMBER if power_on else LAMP_OFF}"/>'
     )
 
     # Right column.
+    parts.append(_arrow_icon(924, 138, 30, GREEN if turn_r else LAMP_OFF, 1))
+    parts.append(icon_fuel_pump(916, 212, 30, AMBER if low_fuel else LAMP_OFF))
+    parts.append(icon_engine(914, 286, 32, AMBER if mil_on else LAMP_OFF))
     parts.append(
-        _arrow_icon(926, 138, 30, GREEN if Telltale.TURN_RIGHT in state.telltales else LAMP_OFF, 1)
-    )
-    parts.append(
-        icon_fuel_pump(
-            900, 212, 30, AMBER if Telltale.LOW_FUEL in state.telltales else LAMP_OFF
-        )
-    )
-    parts.append(
-        icon_engine(900, 286, 30, AMBER if Telltale.MIL in state.telltales else LAMP_OFF)
-    )
-    parts.append(
-        f'<circle cx="914" cy="378" r="9" '
-        f'fill="{GREEN if Telltale.NOTIFY in state.telltales else LAMP_OFF}"/>'
+        f'<circle cx="930" cy="378" r="9" '
+        f'fill="{GREEN if notify_on else LAMP_OFF}"/>'
     )
     return "".join(parts)
 
@@ -1263,6 +1394,7 @@ def _arrow_icon(x: float, y: float, size: float, color: str, direction: int) -> 
 
 
 def _wordmark() -> str:
+    """Red italic NTORQ wordmark and recessed rubber MODE / SET buttons."""
     return (
         label(
             "NTORQ",
@@ -1272,7 +1404,15 @@ def _wordmark() -> str:
             color=WORDMARK,
             weight="800",
             anchor="middle",
+            italic=True,
+            extra='letter-spacing="2.5"',
         )
-        + label("MODE", 360, 556, 11, color="#6b6f76", weight="700", anchor="middle")
-        + label("SET", 640, 556, 11, color="#6b6f76", weight="700", anchor="middle")
+        # Left recessed MODE button + label
+        + '<circle cx="324" cy="534" r="14" fill="#101114" stroke="#363a42" stroke-width="2"/>'
+        + '<circle cx="324" cy="534" r="9" fill="#23262c"/>'
+        + label("MODE", 324, 563, 10.5, color="#8a8f98", weight="700", anchor="middle")
+        # Right recessed SET button + label
+        + '<circle cx="676" cy="534" r="14" fill="#101114" stroke="#363a42" stroke-width="2"/>'
+        + '<circle cx="676" cy="534" r="9" fill="#23262c"/>'
+        + label("SET", 676, 563, 10.5, color="#8a8f98", weight="700", anchor="middle")
     )

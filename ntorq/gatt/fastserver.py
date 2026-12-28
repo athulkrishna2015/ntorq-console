@@ -222,14 +222,18 @@ class FastGattServer:
         self.cluster.on_phone_frame(raw)
 
     def _on_subscribe(self) -> None:
-        if self.on_connect and not self._connected:
+        if not self._connected:
             self._connected = True
             self.cluster.connect()
+            if self.on_connect:
+                self.on_connect()
 
     def _on_unsubscribe(self) -> None:
-        if self.on_disconnect and self._connected:
+        if self._connected:
             self._connected = False
             self.cluster.disconnect()
+            if self.on_disconnect:
+                self.on_disconnect()
 
     # outbound ------------------------------------------------------------
     def notify(self, raw: bytes) -> bool:

@@ -276,7 +276,7 @@ class GattServer:
         class _Service(dbus.service.Object):
             def __init__(inner):
                 super().__init__(self._bus, f"{BASE_PATH}/service0")
-                self.props = {
+                inner.props = {
                     "UUID": dbus.String(self.service_uuid),
                     "Primary": dbus.Boolean(True),
                 }
@@ -287,7 +287,7 @@ class GattServer:
                 out_signature="v",
             )
             def Get(inner, interface, prop):  # noqa: N802 - D-Bus name
-                return self.props[prop]
+                return inner.props[prop]
 
             @dbus.service.method(
                 "org.freedesktop.DBus.Properties",
@@ -295,7 +295,7 @@ class GattServer:
                 out_signature="a{sv}",
             )
             def GetAll(inner, interface):  # noqa: N802 - D-Bus name
-                return self.props
+                return inner.props
 
             @dbus.service.method(
                 "org.freedesktop.DBus.Properties",
@@ -303,13 +303,13 @@ class GattServer:
                 out_signature="",
             )
             def Set(inner, interface, prop, value):  # noqa: N802 - D-Bus name
-                self.props[prop] = value
+                inner.props[prop] = value
                 inner.emit_properties_changed({prop: value})
 
         class _WriteCharacteristic(dbus.service.Object):
             def __init__(inner):
                 super().__init__(self._bus, f"{BASE_PATH}/service0/char0")
-                self.props = {
+                inner.props = {
                     "UUID": dbus.String(self.write_uuid),
                     "Service": dbus.ObjectPath(f"{BASE_PATH}/service0"),
                     "Flags": dbus.UInt16(PROP_WRITE_NO_RESPONSE),
@@ -322,7 +322,7 @@ class GattServer:
                 out_signature="v",
             )
             def Get(inner, interface, prop):  # noqa: N802 - D-Bus name
-                return self.props[prop]
+                return inner.props[prop]
 
             @dbus.service.method(
                 "org.freedesktop.DBus.Properties",
@@ -330,7 +330,7 @@ class GattServer:
                 out_signature="a{sv}",
             )
             def GetAll(inner, interface):  # noqa: N802 - D-Bus name
-                return self.props
+                return inner.props
 
             @dbus.service.method(
                 "org.freedesktop.DBus.Properties",
@@ -338,7 +338,7 @@ class GattServer:
                 out_signature="",
             )
             def Set(inner, interface, prop, value):  # noqa: N802 - D-Bus name
-                self.props[prop] = value
+                inner.props[prop] = value
                 inner.emit_properties_changed({prop: value})
 
             @dbus.service.method("org.bluez.GattCharacteristic1", in_signature="ay")
@@ -352,7 +352,7 @@ class GattServer:
         class _ReadCharacteristic(dbus.service.Object):
             def __init__(inner):
                 super().__init__(self._bus, f"{BASE_PATH}/service0/char1")
-                self.props = {
+                inner.props = {
                     "UUID": dbus.String(self.read_uuid),
                     "Service": dbus.ObjectPath(f"{BASE_PATH}/service0"),
                     "Flags": dbus.UInt16(PROP_READ | PROP_NOTIFY),
@@ -365,7 +365,7 @@ class GattServer:
                 out_signature="v",
             )
             def Get(inner, interface, prop):  # noqa: N802 - D-Bus name
-                return self.props[prop]
+                return inner.props[prop]
 
             @dbus.service.method(
                 "org.freedesktop.DBus.Properties",
@@ -373,7 +373,7 @@ class GattServer:
                 out_signature="a{sv}",
             )
             def GetAll(inner, interface):  # noqa: N802 - D-Bus name
-                return self.props
+                return inner.props
 
             @dbus.service.method(
                 "org.freedesktop.DBus.Properties",
@@ -381,12 +381,12 @@ class GattServer:
                 out_signature="",
             )
             def Set(inner, interface, prop, value):  # noqa: N802 - D-Bus name
-                self.props[prop] = value
+                inner.props[prop] = value
                 inner.emit_properties_changed({prop: value})
 
             @dbus.service.method("org.bluez.GattCharacteristic1", in_signature="", out_signature="ay")
             def ReadValue(inner, options=None):  # noqa: N802 - D-Bus name
-                return dbus.Array(dbus.Byte(self._value), signature="y")
+                return dbus.Array([dbus.Byte(b) for b in self._value], signature="y")
 
             @dbus.service.method("org.bluez.GattCharacteristic1", in_signature="sa{sv}o")
             def StartNotify(inner, agent, options, path):  # noqa: N802 - D-Bus name
@@ -439,14 +439,18 @@ class GattServer:
         self.cluster.on_phone_frame(raw)
 
     def _on_subscribe(self) -> None:
-        if self.on_connect and not self._connected:
+        if not self._connected:
             self._connected = True
             self.cluster.connect()
+            if self.on_connect:
+                self.on_connect()
 
     def _on_unsubscribe(self) -> None:
-        if self.on_disconnect and self._connected:
+        if self._connected:
             self._connected = False
             self.cluster.disconnect()
+            if self.on_disconnect:
+                self.on_disconnect()
 
     # ------------------------------------------------------------------
     # Outbound
@@ -525,12 +529,18 @@ def advertisement_payload(name: str) -> bytes:
     not match its content is not parsed at all.
     """
     encoded = name.encode("utf-8")
+    max_name = 31 - 2  # length byte + AD type byte (0x09)
+    if len(encoded) > max_name:
+        # Drop UTF-8 characters from the end so we never split a multi-byte sequence.
+        trimmed = encoded[:max_name]
+        while trimmed:
+            try:
+                trimmed.decode("utf-8")
+                break
+            except UnicodeDecodeError:
+                trimmed = trimmed[:-1]
+        encoded = trimmed
     payload = bytes([0x09]) + encoded
-    if len(payload) + 1 > 31:
-        # Drop characters from the end of the name until the record fits. A
-        # truncated name still starts with TVSBT, which is what the app matches.
-        keep = 31 - 2 - 1
-        payload = bytes([0x09]) + encoded[:keep]
     return bytes([len(payload)]) + payload
 
 

@@ -174,6 +174,9 @@ function paintSwitches(snapshot) {
   if (!state.dragging) {
     el("speed").value = String(Math.round(snapshot.speedKmh ?? 0));
     el("speed-out").textContent = `${Math.round(snapshot.speedKmh ?? 0)} km/h`;
+    const throttle = Math.round(snapshot.throttlePercent ?? 0);
+    el("throttle").value = String(throttle);
+    el("throttle-out").textContent = `${throttle}%`;
     el("fuel").value = String(snapshot.fuelLitres ?? 0);
     el("fuel-out").textContent = `${(snapshot.fuelLitres ?? 0).toFixed(1)} L`;
     el("temp").value = String(Math.round(snapshot.tempC ?? 25));
@@ -249,9 +252,9 @@ const SCENARIO_LABELS = {
   "navigation-active": "Navigation active",
 };
 
-function buildButtons(containerId, entries, handler, pressedFrom) {
+function buildButtons(containerId, entries, handler) {
   const box = el(containerId);
-  if (box.childElementCount) return;
+  if (box.childElementCount) return box;
   for (const [value, text] of entries) {
     const button = document.createElement("button");
     button.type = "button";
@@ -260,6 +263,7 @@ function buildButtons(containerId, entries, handler, pressedFrom) {
     button.addEventListener("click", () => handler(value, button));
     box.append(button);
   }
+  return box;
 }
 
 function paintScenarioButtons(snapshot) {
@@ -271,25 +275,31 @@ function paintScenarioButtons(snapshot) {
 }
 
 function paintModes(snapshot) {
-  buildButtons(
-    "modes",
-    MODES,
-    (value, button) => {
-      command("mode", { mode: value });
-      markPressed("modes", button);
-    },
-    true,
-  );
-  buildButtons("trips", TRIPS, (value, button) => {
+  const modesBox = buildButtons("modes", MODES, (value, button) => {
+    command("mode", { mode: value });
+    markPressed("modes", button);
+  });
+  const tripsBox = buildButtons("trips", TRIPS, (value, button) => {
     command("trip", { trip: value });
     markPressed("trips", button);
   });
-  buildButtons("telltales", TELLTALES, (value, button) => {
+  const telltalesBox = buildButtons("telltales", TELLTALES, (value, button) => {
     const on = button.getAttribute("aria-pressed") !== "true";
     button.setAttribute("aria-pressed", String(on));
     command("telltale", { name: value, on });
   });
   buildButtons("faults", FAULTS, (value) => command("fault", { name: value }));
+
+  for (const button of modesBox.children) {
+    button.setAttribute("aria-pressed", String(button.dataset.value === snapshot.mode));
+  }
+  for (const button of tripsBox.children) {
+    button.setAttribute("aria-pressed", String(button.dataset.value === snapshot.trip));
+  }
+  const lit = new Set(snapshot.telltales || []);
+  for (const button of telltalesBox.children) {
+    button.setAttribute("aria-pressed", String(lit.has(button.dataset.value)));
+  }
 }
 
 function markPressed(containerId, button) {
@@ -302,14 +312,14 @@ function markPressed(containerId, button) {
 // Wiring
 // ---------------------------------------------------------------------------
 
-function bindSlider(id, commandName, format, parse) {
+function bindSlider(id, commandName, format, parse, paramKey = "value") {
   const input = el(id);
   input.addEventListener("pointerdown", () => {
     state.dragging = true;
   });
   const release = () => {
     state.dragging = false;
-    command(commandName, { value: parse(input.value) });
+    command(commandName, { [paramKey]: parse(input.value) });
   };
   input.addEventListener("change", release);
   // Firefox and Safari fire `input` on every step of a drag; `change` alone
@@ -337,12 +347,14 @@ function bind() {
     "fuel",
     (v) => `${Number(v).toFixed(1)} L`,
     (v) => Number(v),
+    "litres",
   );
   bindSlider(
     "temp",
     "temp",
     (v) => `${v} °C`,
     (v) => Number(v),
+    "celsius",
   );
 
   const raw = el("rawhigh");
@@ -359,9 +371,10 @@ function bind() {
       command("fuel-bars", { bars: value });
     } else {
       // 0..6 is a level the gauge can show, so drive the real fuel amount the
-      // manual's litre thresholds imply and let the bar follow from it.
+      // manual's litre thresholds imply and clear any raw override so the bar
+      // follows from it.
       const litres = value === 0 ? 0.1 : (value / 6) * 5.0;
-      command("fuel", { litres });
+      command("fuel", { litres, clearOverride: true });
     }
   });
 
