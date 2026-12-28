@@ -222,3 +222,41 @@ class TestDisplayUpgrades:
         state.telltales.add(Telltale.ECO)
         svg = display.render_svg(state)
         assert f'fill="{display.GREEN}"' in svg
+
+
+class TestTvsRideCompanionParity:
+    def test_mil_fault_sets_sm2_vehicle_diagnostics_bit_2(self):
+        state = ClusterState()
+        assert state.speedometer_2().vehicle_diagnostics == 0
+        state.inject("mil")
+        sm2 = state.speedometer_2()
+        assert sm2.vehicle_diagnostics & 0x04 == 0x04
+        assert sm2.mil_blink_code == 1
+
+    def test_sm1_encodes_bt_pair_mode_and_ignition_location_tag(self):
+        state = ClusterState()
+        assert state.speedometer_1().location_tag == 128
+        state.ignition = False
+        assert state.speedometer_1().location_tag == 64
+        state.mode = Mode.BT_PAIR
+        assert state.speedometer_1().bt_pair_mode == 1
+
+    def test_outbound_user_id_play_pause_and_calibration_decode(self):
+        for data_id, kind in ((0x22, "user-id"), (0x60, "play-pause"), (0x73, "calibration")):
+            raw = bytes([0x5B, data_id, 0x01]) + bytes(16) + bytes([0xFF])
+            frame = P.decode_phone_frame(raw)
+            assert frame is not None and frame.kind == kind
+
+    def test_nav_arrow_punctuation_is_tracked(self):
+        raw = bytes([0x5B, 0x4F]) + b"<- MAIN RD".ljust(17, b"\x00") + bytes([0xFF])
+        frame = P.decode_phone_frame(raw)
+        assert frame is not None
+        assert any("survived the sanitiser" in n for n in frame.notes)
+
+    def test_caller_and_sms_frames_light_cluster_indicators(self):
+        state = ClusterState()
+        sms = bytes([0x5B, 0x53]) + b"MOM".ljust(17, b"\x00") + bytes([0xFF])
+        state.apply_phone_frame(P.decode_phone_frame(sms))
+        assert SegIcon.ENVELOPE in state.segment_icons
+        assert Telltale.NOTIFY in state.telltales
+        assert state.message is not None and state.message.kind == "sms"

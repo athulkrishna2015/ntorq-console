@@ -502,8 +502,8 @@ class ClusterState:
             top_speed_kmh=int(round(self.top_speed_kmh)),
             throttle_percent=int(round(self.throttle_percent * 2)),
             backlight=0,
-            bt_pair_mode=0,
-            location_tag=0,
+            bt_pair_mode=1 if self.mode == Mode.BT_PAIR else 0,
+            location_tag=128 if self.ignition else 64,
             time_to_60_tenths=int(round(self.zero_to_sixty_seconds * 10)),
             trip_f_tenths=self.trip_f_tenths,
             engine_rpm=self._rpm(),
@@ -519,7 +519,7 @@ class ClusterState:
             software_version=0x12,  # as seen on the owner's cluster
             mil_blink_code=1 if Telltale.MIL in self.telltales else 0,
             vehicle_model=0,
-            vehicle_diagnostics=0,
+            vehicle_diagnostics=0x04 if Telltale.MIL in self.telltales else 0,
             isg_blink_code=0,
             turn_indicator_status=self._turn_status(),
             connector_status=0,
@@ -945,6 +945,13 @@ class ClusterState:
             if is_nav:
                 self.nav.text = row.text
                 self.nav.text_seen_at = self.now
+            elif row.data_id == P.PhoneDataId.CALLER:
+                self.telltales.add(Telltale.NOTIFY)
+                self._set_message(row.text, kind="call", ttl=8.0)
+            elif row.data_id == 0x53:  # SMS
+                self.segment_icons.add(SegIcon.ENVELOPE)
+                self.telltales.add(Telltale.NOTIFY)
+                self._set_message(row.text, kind="sms", ttl=8.0)
             else:
                 self._set_message(row.text, kind="phone", ttl=8.0)
 

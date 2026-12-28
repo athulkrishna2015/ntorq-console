@@ -497,6 +497,12 @@ def decode_phone_frame(raw: bytes) -> PhoneFrame | None:
             0x53,  # SMS
         ):
             return decode_text(raw, data_id)
+        if data_id == 0x22:  # OutboundId.USER_ID
+            return PhoneFrame("user-id", raw, data_id, {"bytes": list(raw[2:19])})
+        if data_id == 0x60:  # OutboundId.PLAY_PAUSE_STATE
+            return PhoneFrame("play-pause", raw, data_id, {"state": raw[2] if len(raw) > 2 else 0})
+        if data_id == 0x73:  # OutboundId.CALIBRATION
+            return PhoneFrame("calibration", raw, data_id, {"bytes": list(raw[2:])})
         return PhoneFrame("unknown", raw, data_id, UnknownPhoneFrame(data_id, raw))
 
     if start in (StartId.A9, StartId.B9) and data_id == PhoneDataId.CHALLENGE_RESPONSE:
@@ -673,7 +679,7 @@ def _decode_mobile_data(raw: bytes) -> PhoneFrame:
 #: (`+` and `-` kept, other punctuation folded to a single space), and those
 #: departures are reproduced here so the simulator renders what the phone
 #: actually intended to send - and flags the parts it cannot be sure of.
-KEPT_PUNCTUATION = "+-"
+KEPT_PUNCTUATION = "+-<>^"
 TEXT_ROW_CHARS = 17
 
 
