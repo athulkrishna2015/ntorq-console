@@ -168,6 +168,7 @@ ntorq/
 tests/             225 tests.
 tools/
   preview.py       render a set of states to SVG and PNG.
+  screenshots.py   render every scenario to docs/images/ for this README.
   dom_check.mjs    run the page's script against the real markup, headless.
 ```
 
@@ -234,6 +235,22 @@ a test. Everything here is built with that in mind:
 ---
 
 ## Documentation
+
+### The cluster, state by state
+
+Every named scenario, rendered by the same `render_svg` the browser shows.
+These images are generated, not hand-made: CI re-renders them with
+`tools/screenshots.py` whenever the display or the scenarios change and
+commits the result back, so they cannot drift from what the cluster draws.
+To regenerate locally: `python3 tools/screenshots.py`.
+
+| | | |
+| :---: | :---: | :---: |
+| ![Cold start: ignition on, engine off, helmet and MIL lit](docs/images/cold-start.svg)<br>**Cold start** — ignition on, self-check lamps lit | ![Running: ordinary riding at 45 km/h, half a tank](docs/images/running.svg)<br>**Running** — ordinary riding, phone connected | ![City traffic: sport mode lap timer at low speed](docs/images/city-traffic.svg)<br>**City traffic** — sport mode, lap timer running |
+| ![Reserve fuel: last fuel bar, FUEL EMPTY, TRIP F counting](docs/images/reserve-fuel.svg)<br>**Reserve fuel** — `FUEL EMPTY`, TRIP F from 0.0 | ![Full tank: all six fuel bars lit](docs/images/full-tank.svg)<br>**Full tank** — all six fuel bars | ![Overheating: all temperature bars, ENGINE WARNING](docs/images/overheating.svg)<br>**Overheating** — `ENGINE WARNING` |
+| ![Phone paired: CONNECTION SUCCESSFUL with battery and signal icons](docs/images/phone-paired.svg)<br>**Phone paired** — `CONNECTION SUCCESSFUL` | ![Incoming call: CALL FROM EXAMPLE](docs/images/incoming-call.svg)<br>**Incoming call** — caller name on the dash | ![Incoming SMS: SMS FROM EXAMPLE with envelope icon](docs/images/incoming-sms.svg)<br>**Incoming SMS** — envelope icon lit |
+| ![Missed calls: 3 MISSED CALLS](docs/images/missed-calls.svg)<br>**Missed calls** — count from the phone | ![BT pair mode: BT PAIR on the display](docs/images/bt-pair-mode.svg)<br>**BT pair mode** — name visible for pairing | ![Side stand down: side-stand indicator lit](docs/images/side-stand-down.svg)<br>**Side stand down** — indicator lit |
+| ![Service due: spanner icon lit](docs/images/service-due.svg)<br>**Service due** — spanner glowing | ![Park and lock: ignition off, blank glass](docs/images/park-and-lock.svg)<br>**Park and lock** — ignition off, blank glass | ![Navigation active: mirrored route with distance and ETA](docs/images/navigation-active.svg)<br>**Navigation active** — route mirrored from the phone |
 
 See `docs/` for additional material:
 
