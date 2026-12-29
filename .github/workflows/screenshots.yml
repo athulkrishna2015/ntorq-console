@@ -1,0 +1,72 @@
+name: Screenshots
+
+# The README gallery is generated output. When the renderer or the
+# scenarios change, re-render docs/images/ and commit the result back, so
+# the documentation cannot drift from what the cluster actually draws.
+#
+# Loop safety is triple: the push trigger is path-filtered to renderer
+# inputs (a docs/images commit matches none of them), the bot commit
+# carries [skip ci], and commits pushed with the default GITHUB_TOKEN do
+# not trigger workflows in the first place.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ntorq/display.py"
+      - "ntorq/cluster.py"
+      - "ntorq/scenarios.py"
+      - "tools/screenshots.py"
+      - ".github/workflows/screenshots.yml"
+  pull_request:
+    paths:
+      - "ntorq/display.py"
+      - "ntorq/cluster.py"
+      - "ntorq/scenarios.py"
+      - "tools/screenshots.py"
+      - ".github/workflows/screenshots.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Two screenshot runs racing to commit to main would lose one push.
+# Queue them instead of cancelling.
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Render every scenario to docs/images/
+        run: python tools/screenshots.py
+
+      # On a pull request this is the preview: inspect the new dash
+      # before merging, since nothing is committed back from a PR.
+      - name: Upload screenshots as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cluster-screenshots
+          path: docs/images/*.svg
+          if-no-files-found: error
+
+      - name: Commit updated screenshots
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images/
+          if git diff --cached --quiet; then
+            echo "No screenshot changes to commit."
+            exit 0
+          fi
+          git commit -m "docs: update screenshots from CI [skip ci]"
+          git push
